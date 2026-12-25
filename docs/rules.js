@@ -4,6 +4,13 @@ export const OPEN_POINTS = 40;
 export const RANK = { 1: 'A', 11: 'J', 12: 'Q', 13: 'K' };
 export const SUIT_NAMES = ['Pik', 'Herz', 'Karo', 'Kreuz'];
 
+/** Unverzerrte Zufallszahl von 0 bis n-1 (Browser und Node). */
+export function randomInt(n) {
+  const max = Math.floor(2 ** 32 / n) * n, b = new Uint32Array(1);
+  do crypto.getRandomValues(b); while (b[0] >= max);
+  return b[0] % n;
+}
+
 export const isJoker = id => id >= 104;
 export const rankOf = id => (id % 52) % 13 + 1;
 export const suitOf = id => Math.floor((id % 52) / 13);
@@ -15,7 +22,9 @@ export function handValue(id) {
   const r = rankOf(id);
   return r === 1 ? 11 : Math.min(r, 10);
 }
-export const handPoints = ids => ids.reduce((n, id) => n + handValue(id), 0);
+/** Ein Ass als einzige Karte auf der Hand zählt 1 statt 11. */
+export const handPoints = ids =>
+  ids.length === 1 && !isJoker(ids[0]) && rankOf(ids[0]) === 1 ? 1 : ids.reduce((n, id) => n + handValue(id), 0);
 
 const natural = id => ({ id, r: rankOf(id), s: suitOf(id) });
 

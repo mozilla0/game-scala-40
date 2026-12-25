@@ -1,4 +1,4 @@
-import { OPEN_POINTS, meldOptions, layOptions, canSwap, isJoker, rankOf, suitOf, rankLabel, SUIT_NAMES } from '/rules.js';
+import { OPEN_POINTS, meldOptions, layOptions, canSwap, isJoker, rankOf, suitOf, rankLabel, SUIT_NAMES } from './rules.js';
 
 const $ = s => document.querySelector(s);
 const app = $('#app'), dlg = $('#dlg'), toastEl = $('#toast');
@@ -53,14 +53,27 @@ function cardEl(c, tag = 'span', props = {}) {
 const backEl = () => h('span', { class: 'card back' });
 
 // ---------- Verbindung ----------
-let ws, st = null, retry = 0, retryTimer, seat = store.get('seat'), connected = false, stopped = false;
-const inviteCode = () => (new URLSearchParams(location.search).get('t') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 5);
+// Mit eigenem Server über WebSocket. Auf GitHub Pages läuft der Tisch im Browser des Gastgebers (net.js).
+const BROKERS = globalThis.SCALA40_BROKERS;
+const DIRECT = !!BROKERS || location.hostname.endsWith('.github.io');
+const CODE_LEN = DIRECT ? 10 : 5;
+const cleanCode = c => String(c || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, CODE_LEN);
+const showCode = c => (c.length > 5 ? `${c.slice(0, 5)} ${c.slice(5)}` : c);
+const inviteCode = () => cleanCode(new URLSearchParams(location.hash.slice(1)).get('t'));
+const setUrl = code => history.replaceState(null, '', location.pathname + (code ? '#t=' + code : ''));
 
+let ws, st = null, retry = 0, retryTimer, seat = store.get('seat'), connected = false, stopped = false;
+if (seat && inviteCode() && inviteCode() !== seat.code) { seat = null; store.set('seat', null); }
+let host = null, guest = null, late = false;
+const hosting = () => !!host;
+
+const onopen = () => { connected = true; retry = 0; late = false; if (seat) send({ t: 'resume', ...seat }); else render(); };
 function connect() {
+  if (DIRECT) return connectDirect();
   clearTimeout(retryTimer);
   if (ws && ws.readyState < 2) return;
   const me = ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
-  me.onopen = () => { connected = true; retry = 0; if (seat) send({ t: 'resume', ...seat }); else render(); };
+  me.onopen = onopen;
   me.onmessage = e => { if (me === ws) receive(JSON.parse(e.data)); };
   me.onclose = e => {
     if (me !== ws) return;
@@ -70,26 +83,77 @@ function connect() {
     retryTimer = setTimeout(connect, Math.min(8000, 400 * 2 ** retry++));
   };
 }
+
+let net; // wird nur bei Bedarf geladen
+const loadNet = async () => (net ??= await import('./net.js'));
+async function connectDirect() {
+  await loadNet();
+  if (!seat) { render(); return; }
+  const saved = store.get('table');
+  if (saved?.some(r => r.code === seat.code)) startHost(saved);
+  else joinHost(seat.code);
+}
+async function startHost(saved) {
+  // Derselbe Tisch darf nur in einem Fenster laufen.
+  if (navigator.locks && !await new Promise(done => navigator.locks.request('scala40-tisch', { ifAvailable: true }, l => { done(!!l); return l && new Promise(free => { startHost.free = free; }); }))) { stopped = true; render(); return false; }
+  host = new net.Host({ saved, brokers: BROKERS, onmessage: receive, save: d => store.set('table', d?.length ? d : null), tables: globalThis.SCALA40_TABLES });
+  host.onlink = render;
+  if (saved) host.listen(saved[0].code);
+  onopen();
+  return true;
+}
+function stopHost() { host = null; startHost.free?.(); startHost.free = null; store.set('table', null); }
+let waiting = null; // Beitritt, der auf die Antwort des Gastgebers wartet
+function joinHost(code, msg) {
+  guest?.end(); connected = false; waiting = msg || null;
+  const me = guest = new net.Guest({
+    code, brokers: BROKERS,
+    onopen: () => { if (me !== guest) return; if (waiting) { const m = waiting; waiting = null; connected = true; send(m); } else onopen(); },
+    onmessage: m => { if (me !== guest) return; if (m.t === 'closed') { stopped = m.code === 4001; me.end(); guest = null; connected = false; render(); } else receive(m); },
+    onclose: () => { if (me === guest) { connected = false; render(); } },
+  });
+  setTimeout(() => {
+    if (me !== guest || connected) return;
+    if (waiting) { waiting = null; me.end(); guest = null; render(); toast('Der Tisch antwortet nicht. Prüf den Code und ob das Spiel beim Gastgeber offen ist.'); }
+    else { late = true; render(); }
+  }, 12_000);
+}
+async function sendDirect(m) {
+  await loadNet();
+  if (m.t === 'create') { if (host || await startHost()) host.send(m); return; }
+  if (m.t === 'join' && !(guest?.online && guest.code === m.code)) { joinHost(m.code, m); render(); return; }
+  if (host) {
+    if (m.t !== 'leave') return void host.send(m);
+    await host.shut(); stopHost(); receive({ t: 'gone' });
+    return;
+  }
+  if (!guest?.send(m)) toast('Der Gastgeber ist gerade nicht erreichbar.');
+}
 function send(m) {
+  if (DIRECT) return void sendDirect(m);
   if (ws?.readyState === 1) ws.send(JSON.stringify(m));
   else toast('Keine Verbindung. Ich verbinde neu …');
 }
+function giveUp() { guest?.end(); guest = null; late = false; receive({ t: 'gone' }); }
 const play = a => send({ t: 'act', a });
+addEventListener('pagehide', () => host?.flush());
+addEventListener('hashchange', () => { if (inviteCode() && inviteCode() !== seat?.code) location.reload(); });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible' || stopped) return;
-  if (!ws || ws.readyState > 1) { retry = 0; connect(); }
+  if (DIRECT) { host?.wake(); guest?.wake(); }
+  else if (!ws || ws.readyState > 1) { retry = 0; connect(); }
   keepAwake();
 });
 let wake;
 async function keepAwake() {
-  if (!st?.game || !navigator.wakeLock || (wake && !wake.released)) return;
+  if (!(st?.game || host) || !navigator.wakeLock || (wake && !wake.released)) return;
   try { wake = await navigator.wakeLock.request('screen'); } catch { /* z. B. Energiesparmodus */ }
 }
 
 let says = {}, order = [], sel = new Set(), fresh = null, shownResult = null, dragging = false;
 function receive(m) {
-  if (m.t === 'seat') { seat = { code: m.code, token: m.token }; store.set('seat', seat); history.replaceState(null, '', '/?t=' + m.code); }
-  else if (m.t === 'gone') { seat = null; st = null; store.set('seat', null); if (dlg.open) dlg.close(); if (inviteCode()) home.code = inviteCode(); history.replaceState(null, '', '/'); render(); }
+  if (m.t === 'seat') { seat = { code: m.code, token: m.token }; store.set('seat', seat); setUrl(m.code); }
+  else if (m.t === 'gone') { seat = null; st = null; store.set('seat', null); if (dlg.open) dlg.close(); home.code = ''; setUrl(''); if (guest) { guest.end(); guest = null; } render(); }
   else if (m.t === 'err') { toast(m.m); render(); }
   else if (m.t === 'react') {
     says[m.pid] = m.e; const mine = m.e;
@@ -108,9 +172,9 @@ function receive(m) {
       if (!mine) fresh = null;
       sel = new Set([...sel].filter(id => g.hand.includes(id)));
       keepAwake();
-    } else { shownResult = null; order = []; sel.clear(); }
+    } else { shownResult = null; order = []; sel.clear(); if (host) keepAwake(); }
     render();
-    if (g?.result && shownResult !== g.handNo) { shownResult = g.handNo; setTimeout(showResult, 700); }
+    if (g?.result && shownResult !== g.handNo + g.phase) { shownResult = g.handNo + g.phase; setTimeout(showResult, 700); }
     else if (g?.result && dlg.open && dlg.dataset.kind === 'result') showResult();
     else if (dlg.open && ((dlg.dataset.kind === 'result' && !g?.result) || (dlg.dataset.kind === 'pick' && !(g && myTurn())))) dlg.close();
   }
@@ -122,8 +186,10 @@ function render() {
   if (dragging) return;
   const scroll = $('.table')?.scrollTop, focus = document.activeElement?.id;
   let view;
-  if (stopped) view = h('div', { class: 'front' }, logo(), h('p', {}, 'Dieser Platz ist in einem anderen Fenster offen.'), h('button', { class: 'btn main', onclick: () => { stopped = false; connect(); } }, 'Hier weiterspielen'));
-  else if (!st) view = seat ? h('div', { class: 'front' }, logo(), h('p', {}, 'Verbinde mit deinem Tisch …')) : homeView();
+  if (stopped) view = h('div', { class: 'front' }, logo(), h('p', {}, 'Dieser Tisch ist in einem anderen Fenster offen. Schliess es, bevor du hier weiterspielst.'), h('button', { class: 'btn main', onclick: () => location.reload() }, 'Hier weiterspielen'));
+  else if (!st) view = seat || waiting ? h('div', { class: 'front' }, logo(),
+    h('p', {}, late ? 'Der Tisch antwortet noch nicht. Bitte den Gastgeber, das Spiel zu öffnen. Ich versuche es weiter.' : 'Verbinde mit dem Tisch …'),
+    seat && h('button', { class: 'link', onclick: giveUp }, 'Diesen Tisch vergessen')) : homeView();
   else view = st.game ? gameView() : lobbyView();
   app.replaceChildren(view);
   if (scroll) { const t = $('.table'); if (t) t.scrollTop = scroll; }
@@ -137,10 +203,10 @@ function homeView() {
     store.set('name', home.name.trim()); send({ ...msg, name: home.name });
   };
   const invited = !!inviteCode() && home.code === inviteCode();
-  const join = () => (home.code.length === 5 ? go({ t: 'join', code: home.code }) : toast('Der Tischcode hat fünf Buchstaben.'));
+  const join = () => (cleanCode(home.code).length === CODE_LEN ? go({ t: 'join', code: cleanCode(home.code) }) : toast(`Der Tischcode hat ${CODE_LEN} Buchstaben.`));
   const open = h('button', { class: invited ? 'btn' : 'btn main', onclick: () => go({ t: 'create', opts: store.get('opts') || {} }) }, 'Neuen Tisch eröffnen');
   const joinRow = h('form', { class: 'join', onsubmit: e => { e.preventDefault(); join(); } },
-    h('label', { class: 'field' }, 'Tischcode', h('input', { id: 'code', value: home.code, maxlength: 5, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', oninput: e => { home.code = e.target.value.toUpperCase().trim(); } })),
+    h('label', { class: 'field' }, 'Tischcode', h('input', { id: 'code', value: showCode(home.code), maxlength: CODE_LEN + 1, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', oninput: e => { home.code = cleanCode(e.target.value); } })),
     h('button', { class: invited ? 'btn main' : 'btn' }, 'Mitspielen'));
   return h('div', { class: 'front' }, logo(),
     h('p', {}, 'Zwei bis fünf Leute, jeder am eigenen Handy. Eröffne einen Tisch und schick den anderen den Link.'),
@@ -154,32 +220,34 @@ const OPTS = {
   target: ['Ausscheiden bei', [[101, '101 Punkten'], [201, '201 Punkten'], [501, '501 Punkten']]],
   closed: ['Schluss in einem Zug', [['double', 'Die anderen zählen doppelt'], ['bonus', '25 Punkte Abzug für den Sieger']]],
   rientro: ['Wer das Maximum erreicht', [[false, 'scheidet aus'], [true, 'steigt wieder ein (Rientro)']]],
+  away: ['Wenn jemand mitten in der Partie fehlt', [['bot', 'Der Computer spielt für ihn'], ['wait', 'Wir warten, ohne Computer']]],
   timer: ['Zeit pro Zug', [[0, 'unbegrenzt'], [60, '60 Sekunden'], [120, '2 Minuten']]],
 };
 function lobbyView() {
-  const host = st.players[st.you].pid === st.host, link = `${location.origin}/?t=${st.code}`;
+  const boss = st.players[st.you].pid === st.host, link = `${location.origin}${location.pathname}#t=${st.code}`;
   const share = async () => {
-    const data = { title: 'Scala 40', text: `Spiel mit mir Scala 40. Tischcode: ${st.code}`, url: link };
+    const data = { title: 'Scala 40', text: `Spiel mit mir Scala 40. Tischcode: ${showCode(st.code)}`, url: link };
     try { if (navigator.share) return await navigator.share(data); await navigator.clipboard.writeText(link); toast('Link kopiert.'); }
     catch (e) { if (e.name !== 'AbortError') toast(link); }
   };
   return h('div', { class: 'front' },
-    h('div', {}, h('p', {}, 'Tischcode'), h('div', { class: 'code' }, st.code)),
+    h('div', {}, h('p', {}, 'Tischcode'), h('div', { class: 'code' + (st.code.length > 5 ? ' long' : '') }, showCode(st.code))),
+    hosting() && h('p', {}, 'Der Tisch läuft auf deinem Gerät. Lass diese Seite während der ganzen Partie offen und im Vordergrund.'),
     h('button', { class: 'btn', onclick: share }, 'Einladung teilen'),
     h('ul', { class: 'seats' }, st.players.map((p, i) => h('li', {}, p.name,
       h('small', {}, [i === st.you && 'du', p.bot && 'Computer', p.pid === st.host && 'eröffnet die Partie', !p.online && 'nicht verbunden'].filter(Boolean).join(', ')),
-      host && i !== st.you && h('button', { class: 'link', onclick: () => send({ t: 'kick', pid: p.pid }), 'aria-label': `${p.name} entfernen` }, 'Entfernen')))),
-    host && h('div', { class: 'row' },
+      boss && i !== st.you && h('button', { class: 'link', onclick: () => send({ t: 'kick', pid: p.pid }), 'aria-label': `${p.name} entfernen` }, 'Entfernen')))),
+    boss && h('div', { class: 'row' },
       h('button', { class: 'btn', disabled: st.players.length >= 5, onclick: () => send({ t: 'addbot' }) }, 'Computer dazusetzen'),
-      h('button', { class: 'btn main', disabled: st.players.length < 2, onclick: () => send({ t: 'start' }) }, 'Karten geben')),
-    !host && h('p', {}, `${st.players.find(p => p.pid === st.host)?.name} startet, sobald alle da sind.`),
+      h('button', { class: 'btn main', disabled: st.players.length < 2 || st.players.some(p => !p.online), onclick: () => send({ t: 'start' }) }, 'Karten geben')),
+    !boss && h('p', {}, `${st.players.find(p => p.pid === st.host)?.name} startet, sobald alle da sind.`),
     h('div', { class: 'settings' }, Object.entries(OPTS).map(([k, [label, list]]) => {
-      if (!host) return h('p', {}, `${label}: `, h('b', {}, list.find(([v]) => v === st.opts[k])[1]));
+      if (!boss) return h('p', {}, `${label}: `, h('b', {}, list.find(([v]) => v === st.opts[k])[1]));
       const s = h('select', { id: 'o-' + k, onchange: e => { const opts = { ...st.opts, [k]: list[e.target.selectedIndex][0] }; store.set('opts', opts); send({ t: 'opts', opts }); } }, list.map(([, text]) => h('option', {}, text)));
       s.selectedIndex = list.findIndex(([v]) => v === st.opts[k]);
       return h('label', { class: 'field' }, label, s);
     })),
-    h('div', {}, h('button', { class: 'link', onclick: showRules }, 'Spielregeln lesen'), h('button', { class: 'link', onclick: () => send({ t: 'leave' }) }, 'Tisch verlassen')));
+    h('div', {}, h('button', { class: 'link', onclick: showRules }, 'Spielregeln lesen'), h('button', { class: 'link', onclick: () => send({ t: 'leave' }) }, hosting() ? 'Tisch schliessen' : 'Tisch verlassen')));
 }
 
 // ---------- Spieltisch ----------
@@ -209,9 +277,10 @@ function lastText(g) {
   return '';
 }
 function statusText(g) {
-  if (!connected) return 'Verbindung unterbrochen. Ich verbinde neu …';
+  if (!connected) return DIRECT ? 'Der Gastgeber ist nicht erreichbar. Ich versuche es weiter …' : 'Verbindung unterbrochen. Ich verbinde neu …';
+  if (host && !host.online && st.players.some((p, i) => i !== st.you && !p.bot)) return 'Keine Verbindung ins Internet. Ich verbinde neu …';
   if (g.phase === 'handEnd' || g.phase === 'gameEnd') return 'Die Runde ist zu Ende.';
-  if (g.cur !== st.you) return `${st.players[g.cur].name} ist am Zug`;
+  if (g.cur !== st.you) return st.players[g.cur].online ? `${st.players[g.cur].name} ist am Zug` : `${st.players[g.cur].name} ist am Zug, aber nicht verbunden`;
   if (g.phase === 'draw') return g.opened[st.you] ? 'Zieh vom Talon oder nimm die Ablage' : 'Zieh eine Karte vom Talon';
   if (!g.opened[st.you] && g.turn.pts) return `Eröffnung: ${g.turn.pts} von ${OPEN_POINTS} Punkten`;
   return 'Leg aus oder wirf eine Karte ab';
@@ -231,7 +300,7 @@ function gameView() {
         const p = st.players[i];
         return h('div', { class: ['rival', live && g.cur === i && 'cur', !p.online && 'off', g.out[i] && 'out'].filter(Boolean).join(' ') },
           h('strong', {}, p.name),
-          h('span', {}, g.out[i] ? 'ausgeschieden' : !p.online ? 'offline' : `${g.counts[i]} Karten`),
+          h('span', {}, p.gone ? 'gegangen' : g.out[i] ? 'ausgeschieden' : !p.online ? 'offline' : `${g.counts[i]} Karten`),
           h('span', {}, `${g.scores[i]} Punkte`), say(i));
       })),
       h('button', { class: 'menu', 'aria-label': 'Menü', onclick: showMenu }, '☰')),
@@ -355,34 +424,35 @@ function scoreTable(g) {
 }
 function showResult() {
   const g = st?.game; if (!g?.result) return;
-  const r = g.result, end = g.phase === 'gameEnd', host = st.players[st.you].pid === st.host, ready = st.players[st.you].ready;
+  const r = g.result, end = g.phase === 'gameEnd', boss = st.players[st.you].pid === st.host, ready = st.players[st.you].ready;
   const title = end ? (g.winner === st.you ? 'Du gewinnst!' : `${who(g.winner)} gewinnt!`)
     : r.closer == null ? 'Keine Karten mehr' : r.closer === st.you ? 'Du machst Schluss!' : `${who(r.closer)} macht Schluss`;
   const names = l => l.map(i => who(i)).join(', ');
   open('result', h('h2', {}, title),
     r.closedHand && h('p', {}, g.opts.closed === 'double' ? 'Alles in einem Zug ausgelegt: Die Punkte der anderen zählen doppelt.' : 'Alles in einem Zug ausgelegt: 25 Punkte Abzug.'),
-    r.closer == null && h('p', {}, 'Der Talon ist leer. Diese Runde zählt nicht.'),
-    r.over.length > 0 && h('p', {}, r.back.length ? `Wiedereinstieg: ${names(r.back)}.` : `Ausgeschieden: ${names(r.over)}.`),
+    r.left && h('p', {}, 'Alle anderen haben den Tisch verlassen.'),
+    r.closer == null && !r.left && h('p', {}, 'Der Talon ist leer. Diese Runde zählt nicht.'),
+    !r.left && r.over.length > 0 && h('p', {}, r.back.length ? `Wiedereinstieg: ${names(r.back)}.` : `Ausgeschieden: ${names(r.over)}.`),
     r.closer != null && st.players.map((p, i) => i !== r.closer && g.reveal[i].length > 0 && [h('h3', {}, `${p.name}: ${r.points[i]} Punkte`), h('div', { class: 'left' }, sorted(g.reveal[i], 'suit').map(c => cardEl(c)))]).flat(),
     h('h3', {}, 'Punktestand'), scoreTable(g),
     h('div', { class: 'stack' },
       !end && !g.out[st.you] && h('button', { class: 'btn main', disabled: ready, onclick: () => send({ t: 'ready' }) }, ready ? 'Warte auf die anderen …' : 'Nächste Runde'),
       !end && g.out[st.you] && h('p', {}, 'Du schaust ab jetzt zu.'),
-      end && host && h('button', { class: 'btn main', onclick: () => send({ t: 'again' }) }, 'Noch eine Partie'),
-      end && !host && h('p', {}, `${st.players.find(p => p.pid === st.host)?.name} kann eine neue Partie eröffnen.`),
-      (end || g.out[st.you]) && h('button', { class: 'btn', onclick: () => send({ t: 'leave' }) }, 'Tisch verlassen')));
+      end && boss && h('button', { class: 'btn main', onclick: () => send({ t: 'again' }) }, 'Noch eine Partie'),
+      end && !boss && h('p', {}, `${st.players.find(p => p.pid === st.host)?.name} kann eine neue Partie eröffnen.`),
+      (end || g.out[st.you]) && !(hosting() && !end) && h('button', { class: 'btn', onclick: () => send({ t: 'leave' }) }, hosting() ? 'Tisch schliessen' : 'Tisch verlassen')));
 }
 dlg.addEventListener('cancel', e => { if (dlg.dataset.kind === 'result') e.preventDefault(); });
 
 function showMenu() {
   const g = st.game;
-  open('menu', h('h2', {}, `Tisch ${st.code}`), h('p', {}, 'Etwas in die Runde rufen:'),
+  open('menu', h('h2', {}, `Tisch ${showCode(st.code)}`), h('p', {}, 'Etwas in die Runde rufen:'),
     h('div', { class: 'chips' }, Object.entries(REACT).map(([e, t]) => h('button', { class: 'btn', onclick: () => { dlg.close(); send({ t: 'react', e }); } }, t))),
     g.history.length > 0 && [h('h3', {}, 'Punktestand'), scoreTable(g)],
     h('div', { class: 'stack' },
       g.result && h('button', { class: 'btn main', onclick: showResult }, 'Ergebnis der Runde'),
       h('button', { class: 'btn', onclick: showRules }, 'Spielregeln'),
-      h('button', { class: 'btn', onclick: () => open('ask', h('h2', {}, 'Tisch verlassen?'), h('p', {}, 'Der Computer spielt deine Karten weiter. Du kannst nicht mehr einsteigen.'), h('div', { class: 'stack' }, h('button', { class: 'btn main', onclick: () => { dlg.close(); send({ t: 'leave' }); } }, 'Tisch verlassen'), h('button', { class: 'btn', onclick: () => dlg.close() }, 'Weiterspielen'))) }, 'Tisch verlassen'),
+      h('button', { class: 'btn', onclick: () => open('ask', h('h2', {}, 'Tisch verlassen?'), h('p', {}, hosting() ? 'Der Tisch läuft auf deinem Gerät. Die Partie endet damit für alle.' : g.opts.away === 'bot' ? 'Der Computer spielt deine Karten weiter. Du kannst nicht mehr einsteigen.' : 'Du scheidest aus und kannst nicht mehr einsteigen.'), h('div', { class: 'stack' }, h('button', { class: 'btn main', onclick: () => { dlg.close(); send({ t: 'leave' }); } }, 'Tisch verlassen'), h('button', { class: 'btn', onclick: () => dlg.close() }, 'Weiterspielen'))) }, 'Tisch verlassen'),
       h('button', { class: 'btn', onclick: () => dlg.close() }, 'Schliessen')));
 }
 function showRules() {
@@ -393,7 +463,7 @@ function showRules() {
     h('h3', {}, 'Kombinationen'), ul('Tris oder Quartett: drei oder vier gleiche Werte in verschiedenen Farben.', 'Scala: mindestens drei Karten einer Farbe in Folge. Das Ass steht vor der Zwei oder nach dem König.'),
     h('h3', {}, 'Eröffnung'), ul('Deine erste Auslage muss in einem Zug mindestens 40 Punkte zählen, auch verteilt auf mehrere Kombinationen.', 'Figuren zählen 10. Das Ass zählt vor der Zwei 1, sonst 11.', 'Erst danach darfst du an Kombinationen auf dem Tisch anlegen.'),
     h('h3', {}, 'Joker'), ul('Ein Joker ersetzt jede Karte, höchstens einer pro Kombination.', 'Hast du eröffnet und hältst die Karte, für die ein Joker steht, tauschst du sie gegen ihn.'),
-    h('h3', {}, 'Schluss und Punkte'), ul('Zum Schluss brauchst du immer eine Karte zum Abwerfen.', 'Die anderen zählen ihre Handkarten: Joker 25, Ass 11, Figuren 10, sonst der Kartenwert.', 'Wer in einem einzigen Zug eröffnet und Schluss macht, verdoppelt die Punkte der anderen oder erhält 25 Abzug, je nach Tisch.', 'Wer das Maximum erreicht, scheidet aus. Der Letzte gewinnt.'),
+    h('h3', {}, 'Schluss und Punkte'), ul('Zum Schluss brauchst du immer eine Karte zum Abwerfen.', 'Die anderen zählen ihre Handkarten: Joker 25, Ass 11, Figuren 10, sonst der Kartenwert.', 'Ist ein Ass die einzige Karte auf der Hand, zählt es nur 1.', 'Wer in einem einzigen Zug eröffnet und Schluss macht, verdoppelt die Punkte der anderen oder erhält 25 Abzug, je nach Tisch.', 'Wer das Maximum erreicht, scheidet aus. Der Letzte gewinnt.', 'Mit Wiedereinstieg (Rientro) spielt man stattdessen mit dem höchsten Punktestand weiter, der noch unter dem Maximum liegt. Das gilt für alle und beliebig oft.'),
     h('h3', {}, 'Bedienung'), ul('Karten antippen und «Auslegen» oder «Abwerfen» drücken.', 'Zum Anlegen Karte antippen, dann die gelb markierte Kombination.', 'Du kannst Karten auch ziehen: auf eine Kombination, auf die Ablage oder an einen anderen Platz in der Hand.'),
     closeBtn());
 }

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { meldOptions, layOptions, bestMelds, canSwap, handPoints } from '../public/rules.js';
-import { newGame, act, view, deal } from '../src/game.js';
-import { botStep, simpleTurn } from '../src/bot.js';
+import { meldOptions, layOptions, bestMelds, canSwap, handPoints } from '../docs/rules.js';
+import { newGame, act, view, deal, retire } from '../docs/game.js';
+import { botStep, simpleTurn } from '../docs/bot.js';
 
 const S = { P: 0, H: 1, K: 2, X: 3 }; // Pik, Herz, Karo, Kreuz
 const c = (r, s, deck = 0) => deck * 52 + S[s] * 13 + r - 1;
@@ -83,6 +83,12 @@ test('Fremde Karten bleiben geheim', () => {
   assert.equal(v.reveal, null); assert.deepEqual(v.hand, g.hands[1]);
   assert.ok(!('hands' in v) && typeof v.stock === 'number');
 });
+test('Ass allein auf der Hand zählt 1', () => {
+  assert.equal(handPoints([c(1, 'P')]), 1);
+  assert.equal(handPoints([c(1, 'P'), c(2, 'P')]), 13);
+  assert.equal(handPoints([c(1, 'P'), c(1, 'H')]), 22);
+  assert.equal(handPoints([J]), 25);
+});
 test('Ganze Partien mit Computergegnern: 108 Karten bleiben erhalten', () => {
   let hands = 0, voids = 0, melded = 0;
   for (let n = 0; n < 24; n++) {
@@ -100,4 +106,14 @@ test('Ganze Partien mit Computergegnern: 108 Karten bleiben erhalten', () => {
   }
   console.log({ hands, voids, melded });
   assert.ok(handPoints([J]) === 25 && melded > 3);
+});
+test('Wer geht, scheidet ohne Computer aus', () => {
+  const g = newGame(3, { away: 'wait' });
+  g.cur = 1; act(g, 1, { type: 'draw' });
+  retire(g, 1);
+  assert.equal(g.cur, 2); assert.equal(g.phase, 'draw');
+  const all = [...g.stock, ...g.discard, ...g.hands.flat()];
+  assert.equal(new Set(all).size, 108); assert.equal(all.length, 108);
+  retire(g, 0);
+  assert.equal(g.phase, 'gameEnd'); assert.equal(g.winner, 2);
 });

@@ -1,11 +1,10 @@
-// Spielablauf von Scala 40. Einzige Stelle, die Züge ausführt; läuft nur auf dem Server.
-import { randomInt } from 'node:crypto';
-import { OPEN_POINTS, meldOptions, layOptions, canSwap, isJoker, handPoints } from '../public/rules.js';
+// Spielablauf von Scala 40. Einzige Stelle, die Züge ausführt; läuft auf dem Server oder beim Gastgeber.
+import { OPEN_POINTS, meldOptions, layOptions, canSwap, handPoints, randomInt } from './rules.js';
 
 export class RuleError extends Error {}
 const need = (ok, msg) => { if (!ok) throw new RuleError(msg); };
 
-export const DEFAULT_OPTS = { target: 101, closed: 'double', rientro: false, timer: 0 };
+export const DEFAULT_OPTS = { target: 101, closed: 'double', rientro: false, timer: 0, away: 'bot' };
 export function cleanOpts(o = {}) {
   o = o && typeof o === 'object' ? o : {};
   const pick = (v, list, d) => (list.includes(v) ? v : d);
@@ -14,6 +13,7 @@ export function cleanOpts(o = {}) {
     closed: pick(o.closed, ['double', 'bonus'], 'double'),
     rientro: o.rientro === true,
     timer: pick(o.timer, [0, 60, 120], 0),
+    away: pick(o.away, ['bot', 'wait'], 'bot'), // wenn jemand fehlt: Computer spielt oder alle warten
   };
 }
 
@@ -196,6 +196,23 @@ function finish(g, closer) {
   g.history.push({ hand: g.handNo, closer, closedHand, points, back, totals: [...g.scores] });
   g.phase = 'handEnd';
   if (under.length === 1) { g.phase = 'gameEnd'; g.winner = under[0]; }
+}
+
+/** Jemand verlässt die Partie, ohne dass der Computer übernimmt: Karten zurück in den Talon. */
+export function retire(g, seat, rnd) {
+  if (g.out[seat] || g.phase === 'gameEnd') return;
+  const running = g.phase !== 'handEnd', mine = running && g.cur === seat;
+  if (mine && g.phase === 'play') act(g, seat, { type: 'undo' });
+  g.out[seat] = true;
+  if (running) {
+    g.stock = shuffle([...g.stock, ...g.hands[seat]], rnd);
+    g.hands[seat] = [];
+  }
+  const alive = g.out.flatMap((o, i) => (o ? [] : [i]));
+  if (alive.length === 1) {
+    if (running) g.result = { closer: null, closedHand: false, points: g.out.map(() => 0), over: [seat], back: [], left: true };
+    g.phase = 'gameEnd'; g.winner = alive[0];
+  } else if (mine) begin(g, nextAlive(g, seat));
 }
 
 /** Sicht eines Spielers: fremde Handkarten nur als Anzahl. */

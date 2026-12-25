@@ -1,6 +1,6 @@
 /* Italienische Bar der Sechziger: mintgrüner Formica-Tisch, Espresso, Campari, Zitrone. */
-@font-face { font-family: Shrikhand; src: url(/fonts/shrikhand.woff2) format('woff2'); font-display: swap; }
-@font-face { font-family: 'Instrument Sans'; src: url(/fonts/instrument-sans.woff2) format('woff2'); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: Shrikhand; src: url(fonts/shrikhand.woff2) format('woff2'); font-display: swap; }
+@font-face { font-family: 'Instrument Sans'; src: url(fonts/instrument-sans.woff2) format('woff2'); font-weight: 400 700; font-display: swap; }
 :root {
   --mint: #b9dccb; --mint-deep: #8fc3ab; --mint-pale: #dcefe5;
   --espresso: #33201a; --campari: #c4162a; --lemon: #f7cf3d; --paper: #fffdf8;
@@ -30,6 +30,7 @@ button { cursor: pointer; border: 0; background: none; touch-action: manipulatio
 .join input { text-transform: uppercase; letter-spacing: .18em; }
 .stack { display: grid; gap: 14px; }
 .code { font: 400 62px/1 Shrikhand, serif; color: var(--campari); letter-spacing: .04em; user-select: all; }
+.code.long { font-size: 40px; }
 .seats { list-style: none; padding: 0; border-top: 2px solid var(--espresso); }
 .seats li { display: flex; align-items: center; gap: 10px; min-height: 52px; border-bottom: 1px solid var(--mint-deep); font-weight: 600; }
 .seats small { font-weight: 450; }

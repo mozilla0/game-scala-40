@@ -1,10 +1,20 @@
 # Scala 40
 
-Das italienische Kartenspiel Scala 40 fürs Handy. Zwei bis fünf Leute spielen über das Internet am gleichen Tisch, jeder auf dem eigenen Gerät. Freie Plätze kann der Computer übernehmen.
+Das italienische Kartenspiel Scala 40 fürs Handy. Zwei bis fünf Leute spielen über das Internet am gleichen Tisch, jeder auf dem eigenen Gerät. Auf Wunsch setzt ihr Computergegner dazu, zu zweit geht es auch ganz ohne.
 
 Es braucht keine App aus dem Store: Seite öffnen, Tisch eröffnen, Link teilen. Über «Zum Home-Bildschirm» startet das Spiel wie eine App.
 
-## Starten
+Direkt spielen: <https://mozilla0.github.io/game-scala-40/>
+
+## Zwei Betriebsarten
+
+**GitHub Pages, ohne eigenen Server.** Der Tisch läuft im Browser der Person, die ihn eröffnet. Sie muss die Seite während der Partie offen und im Vordergrund lassen. Lädt sie die Seite neu, geht es am gleichen Stand weiter. Zwei öffentliche MQTT-Broker (HiveMQ und EMQX) leiten die Nachrichten weiter. Der Inhalt ist verschlüsselt, mit einem eigenen Schlüssel pro Person. Wer den Tisch führt, könnte mit technischem Aufwand alle Karten sehen.
+
+Einschalten: Settings, Pages, «Deploy from a branch», Branch `main`, Ordner `/docs`. Andere Broker lassen sich in `docs/net.js` eintragen.
+
+**Eigener Server.** Der Tisch läuft auf dem Server. Er hält die Karten vor allen geheim und spielt auch weiter, wenn die Person weg ist, die den Tisch eröffnet hat.
+
+## Eigenen Server starten
 
 Mit Docker:
 
@@ -38,14 +48,15 @@ Laufende Partien überstehen einen Neustart. Tische ohne Verbindung werden nach 
 
 ## Regeln
 
-Grundlage ist der [Wikipedia-Artikel zu Scala 40](https://de.wikipedia.org/wiki/Scala_40). Wählbar sind das Maximum (101, 201 oder 501), die Wertung beim Schluss in einem Zug (doppelte Punkte oder 25 Abzug), der Wiedereinstieg (Rientro) und eine Zeitbegrenzung.
+Grundlage ist der [Wikipedia-Artikel zu Scala 40](https://de.wikipedia.org/wiki/Scala_40). Wählbar sind das Maximum (101, 201 oder 501), die Wertung beim Schluss in einem Zug (doppelte Punkte oder 25 Abzug), der Wiedereinstieg (Rientro) und eine Zeitbegrenzung. Fehlt jemand mitten in der Partie, spielt je nach Einstellung der Computer weiter oder ihr wartet.
 
 Wo der Artikel nichts festlegt, gilt hier:
 
 - Zwei Kartensätze mit vier Jokern, also 108 Karten.
 - Scalen bestehen aus einer einzigen Farbe, Sätze aus verschiedenen Farben.
 - Höchstens ein Joker pro Kombination.
-- Ein Ass auf der Hand zählt 11 Punkte.
+- Ein Ass auf der Hand zählt 11 Punkte, als einzige Karte nur 1.
+- Der Wiedereinstieg gilt für alle und beliebig oft.
 - Eine von der Ablage genommene Karte darf nicht im gleichen Zug wieder abgeworfen werden.
 - Das Recht zu beginnen wandert jede Runde weiter.
 
@@ -55,14 +66,16 @@ Nicht umgesetzt sind das Spiel in Paaren, Machiavelli und die Variante mit 14 Ka
 
 | Datei | Aufgabe |
 | --- | --- |
-| `public/rules.js` | Kartenlogik, von Server und Browser gemeinsam verwendet |
-| `src/game.js` | Spielablauf, prüft jeden Zug |
-| `src/bot.js` | Computergegner |
-| `src/server.js` | Webserver, Tische, Verbindungen |
-| `public/` | Oberfläche ohne Build-Schritt |
+| `docs/` | Oberfläche ohne Build-Schritt, zugleich die Seite für GitHub Pages |
+| `docs/rules.js` | Kartenlogik |
+| `docs/game.js` | Spielablauf, prüft jeden Zug |
+| `docs/bot.js` | Computergegner |
+| `docs/tables.js` | Tische und Plätze, auf dem Server oder beim Gastgeber |
+| `docs/net.js`, `docs/mqtt.js` | Verbindung ohne eigenen Server |
+| `src/server.js` | Webserver für den eigenen Betrieb |
 
-Der Server schickt jedem Gerät nur die eigenen Karten.
+Jedes Gerät erhält nur die eigenen Karten.
 
 Tests: `npm test`
 
-Schriften: Shrikhand und Instrument Sans, beide unter der SIL Open Font License (Lizenzen in `public/fonts`).
+Schriften: Shrikhand und Instrument Sans, beide unter der SIL Open Font License (Lizenzen in `docs/fonts`).

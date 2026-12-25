@@ -1,5 +1,5 @@
 // Computergegner. Schlägt Züge in Reihenfolge vor; der erste regelkonforme wird gespielt.
-import { OPEN_POINTS, bestMelds, layOptions, canSwap, isJoker, rankOf, suitOf, handValue } from '../public/rules.js';
+import { OPEN_POINTS, bestMelds, layOptions, canSwap, isJoker, rankOf, suitOf, handValue } from './rules.js';
 import { act, RuleError } from './game.js';
 
 /** Nutzen einer Karte für künftige Kombinationen. */
