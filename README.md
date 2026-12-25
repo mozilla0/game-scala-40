@@ -10,7 +10,7 @@ Direkt spielen: <https://mozilla0.github.io/game-scala-40/>
 
 **GitHub Pages, ohne eigenen Server.** Der Tisch läuft im Browser der Person, die ihn eröffnet. Sie muss die Seite während der Partie offen und im Vordergrund lassen. Lädt sie die Seite neu, geht es am gleichen Stand weiter. Zwei öffentliche MQTT-Broker (HiveMQ und EMQX) leiten die Nachrichten weiter. Der Inhalt ist verschlüsselt, mit einem eigenen Schlüssel pro Person. Wer den Tisch führt, könnte mit technischem Aufwand alle Karten sehen.
 
-Einschalten: Settings, Pages, «Deploy from a branch», Branch `main`, Ordner `/docs`. Andere Broker lassen sich in `docs/net.js` eintragen.
+Einschalten: Settings, Pages, «Deploy from a branch», Branch `main`, Ordner `/ (root)`. Die `index.html` im Hauptordner leitet zum Spiel in `docs/` weiter. Andere Broker lassen sich in `docs/net.js` eintragen.
 
 **Eigener Server.** Der Tisch läuft auf dem Server. Er hält die Karten vor allen geheim und spielt auch weiter, wenn die Person weg ist, die den Tisch eröffnet hat.
 
