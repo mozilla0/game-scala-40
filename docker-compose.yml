@@ -1,0 +1,13 @@
+services:
+  scala40:
+    build: .
+    container_name: scala40
+    restart: unless-stopped
+    # Nur auf dem Host selbst erreichbar. Läuft der Reverse Proxy als Container,
+    # stattdessen das gemeinsame Docker-Netz verwenden (siehe README).
+    ports:
+      - "127.0.0.1:8040:8040"
+    volumes:
+      - scala40-data:/data
+volumes:
+  scala40-data:
