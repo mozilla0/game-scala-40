@@ -1,3 +1,5 @@
+<p align="center"><img src="bilder/logo.png" alt="Scala 40" width="720"></p>
+
 # Scala 40
 
 Das italienische Kartenspiel Scala 40 fürs Handy. Zwei bis fünf Leute spielen über das Internet am gleichen Tisch, jeder auf dem eigenen Gerät. Auf Wunsch setzt ihr Computergegner dazu, zu zweit geht es auch ganz ohne.
@@ -5,6 +7,16 @@ Das italienische Kartenspiel Scala 40 fürs Handy. Zwei bis fünf Leute spielen 
 Es braucht keine App aus dem Store: Seite öffnen, Tisch eröffnen, Link teilen. Über «Zum Home-Bildschirm» startet das Spiel wie eine App.
 
 Direkt spielen: <https://mozilla0.github.io/game-scala-40/>
+
+## So sieht es aus
+
+| Startseite | Spieltisch | Ende der Runde |
+| :---: | :---: | :---: |
+| <img src="bilder/start.png" alt="Startseite mit Logo, Namensfeld und Tischcode" width="250"> | <img src="bilder/spieltisch.png" alt="Spieltisch mit Handkarten, ausgelegten Kombinationen und Kommentar von Gino" width="250"> | <img src="bilder/rundenende.png" alt="Ende der Runde mit dem Angebot, eine Balle zu nehmen" width="250"> |
+
+Am Computer liegen alle Karten in einer Reihe:
+
+<img src="bilder/computer.png" alt="Spieltisch in Computergrösse" width="800">
 
 ## Zwei Betriebsarten
 
