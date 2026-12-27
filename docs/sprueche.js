@@ -13,7 +13,7 @@ export const REACT = {
 const GINO = {
   deal: ['Neue Karten, alte Fehler. Los geht’s.', 'Frisch gemischt. Ausreden bitte erst am Schluss.', 'Runde frei! {n} darf als Erstes danebengreifen.', 'Die Karten sind verteilt, das Talent leider nicht.', 'Handys weg! Ach nein, die braucht ihr ja.', '{n} beginnt. Tiefer kann das Niveau nur noch steigen.'],
   draw: ['{n} zieht und tut so, als wäre das die richtige Karte.', '{n} zieht. Dieses Pokerface kauft dir niemand ab.', 'Schon wieder nichts, {n}? Der Talon mag dich nicht.', '{n} zieht mit Gefühl. Mit Verstand wäre auch nett.', '{m} schaut zu und schwitzt. Schön.'],
-  pickup: ['{n} wühlt im Abfall und findet das auch noch gut.', '{n} klaut von der Ablage. {m} hätte sie auch gewollt.', 'Des einen Müll ist {n}s Glück.', '{n} nimmt, was andere nicht wollen. Wie auf dem Flohmarkt.', 'Danke fürs Servieren! {n} greift zu.'],
+  pickup: ['{n} wühlt im Abfall und findet das auch noch gut.', '{n} klaut von der Ablage. {m} hätte sie auch gewollt.', 'Des einen Müll, des anderen Glück. {n} strahlt.', '{n} nimmt, was andere nicht wollen. Wie auf dem Flohmarkt.', 'Danke fürs Servieren! {n} greift zu.'],
   pickupJoker: ['Wer wirft denn einen Joker weg?! {n} sagt grazie.', '{n} fischt einen Joker aus dem Müll. Ich brauche einen Grappa.'],
   discard: ['{n} wirft ab. War das Absicht?', 'Interessanter Abwurf, {n}. Mutig. Falsch, aber mutig.', '{n} trennt sich von einer Karte. {m} bedankt sich vielleicht gleich.', 'Mit so einem Abwurf hätte {n} bei mir Hausverbot.', '{n} wirft ab und hofft, dass niemand hinschaut.', 'Kann man machen, {n}. Muss man aber nicht.'],
   discardJoker: ['{n} wirft einen Joker weg! Ist alles in Ordnung zu Hause?', 'Ein Joker auf der Ablage. {n} spielt offenbar für die anderen.'],

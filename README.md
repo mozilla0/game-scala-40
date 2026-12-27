@@ -76,6 +76,7 @@ Nicht umgesetzt sind das Spiel in Paaren, Machiavelli und die Variante mit 14 Ka
 | `docs/` | Oberfläche ohne Build-Schritt, zugleich die Seite für GitHub Pages |
 | `docs/rules.js` | Kartenlogik |
 | `docs/game.js` | Spielablauf, prüft jeden Zug |
+| `docs/bilder.js`, `docs/bewegung.js` | Gezeichnete Figuren, fliegende Karten |
 | `docs/bot.js` | Computergegner |
 | `docs/sprueche.js` | Kommentare, Zurufe und Sprüche |
 | `docs/tables.js` | Tische und Plätze, auf dem Server oder beim Gastgeber |

@@ -1,5 +1,7 @@
 import { OPEN_POINTS, meldOptions, layOptions, canSwap, isJoker, rankOf, suitOf, rankLabel, SUIT_NAMES } from './rules.js';
 import { REACT, GINO_IDLE, gino, ginoSlow, botSay, botBalle, resultLine, handLine, ballLine } from './sprueche.js';
+import { figure, jester, avatar } from './bilder.js';
+import { snapshot, animate, confetti } from './bewegung.js';
 
 const $ = s => document.querySelector(s);
 const app = $('#app'), dlg = $('#dlg'), toastEl = $('#toast');
@@ -33,7 +35,6 @@ const PATHS = [
   'M50 3 88 50 50 97 12 50Z',
   'M50 4c-23 0-28 24-13 38C18 34 4 45 6 60c3 21 31 23 39 8-1 13-5 22-13 30h36c-8-8-12-17-13-30 8 15 36 13 39-8 2-15-12-26-31-18C78 28 73 4 50 4Z',
 ];
-const STAR = 'M50 3l13 31 34 3-26 22 8 33-29-18-29 18 8-33L3 37l34-3Z';
 function icon(d, cls) {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   s.setAttribute('viewBox', '0 0 100 100'); s.setAttribute('class', cls); s.setAttribute('aria-hidden', 'true');
@@ -45,11 +46,11 @@ const nameOf = (r, s) => `${SUIT_NAMES[s]} ${rankLabel(r)}`;
 function cardEl(c, tag = 'span', props = {}) {
   const id = typeof c === 'number' ? c : c.id, j = isJoker(id);
   const r = c.r ?? (j ? null : rankOf(id)), s = c.s ?? (j ? null : suitOf(id));
-  const cls = ['card', j && 'joker', (s === 1 || s === 2) && 'red', props.class].filter(Boolean).join(' ');
+  const cls = ['card', j ? 'joker' : r > 10 && 'court', (s === 1 || s === 2) && 'red', props.class].filter(Boolean).join(' ');
   const label = j ? (r ? `Joker als ${nameOf(r, s)}` : 'Joker') : nameOf(r, s);
-  return h(tag, { ...props, class: cls, 'aria-label': label, role: tag === 'span' ? 'img' : null },
-    r ? [h('i', {}, rankLabel(r)), icon(PATHS[s], 's1')] : h('i', {}, 'J', h('span', { style: 'font-size:.55em' }, 'olly')),
-    icon(j ? STAR : PATHS[s], j ? 'star' : 's2'));
+  return h(tag, { 'data-c': id, ...props, class: cls, 'aria-label': label, role: tag === 'span' ? 'img' : null },
+    r ? [h('i', {}, rankLabel(r)), icon(PATHS[s], 's1')] : h('i', { class: 'jolly' }, 'Jolly'),
+    j ? jester() : figure(r) || icon(PATHS[s], 's2'));
 }
 const backEl = () => h('span', { class: 'card back' });
 
@@ -173,7 +174,7 @@ function banter(g, old) {
   if (s) speak(st.players[s.seat].pid, s.text);
 }
 
-let says = {}, order = [], sel = new Set(), fresh = null, shownResult = null, dragging = false;
+let says = {}, order = [], sel = new Set(), fresh = null, shownResult = null, dragging = false, dropped = null;
 function receive(m) {
   if (m.t === 'seat') { seat = { code: m.code, token: m.token }; store.set('seat', seat); setUrl(m.code); }
   else if (m.t === 'gone') { seat = null; st = null; store.set('seat', null); if (dlg.open) dlg.close(); home.code = ''; setUrl(''); if (guest) { guest.end(); guest = null; } render(); }
@@ -183,7 +184,7 @@ function receive(m) {
     render();
   } else if (m.t === 'state') {
     const old = st; st = m; st.at = Date.now();
-    const g = m.game;
+    const g = m.game, before = snapshot(), step = g && old?.game && old.game.tick !== g.tick, newHand = g && old && old.game?.handNo !== g.handNo;
     if (g) {
       const wasMine = old?.game && old.game.cur === old.you && ['draw', 'play'].includes(old.game.phase);
       const mine = g.cur === m.you && ['draw', 'play'].includes(g.phase);
@@ -196,8 +197,11 @@ function receive(m) {
       banter(g, old?.game);
       keepAwake();
     } else { quip = ''; shownResult = null; order = []; sel.clear(); if (host) keepAwake(); }
-    render();
-    if (g?.result && shownResult !== g.handNo + g.phase) { shownResult = g.handNo + g.phase; setTimeout(showResult, 700); }
+    const drawn = render();
+    if (step && g.last?.meld) document.querySelector(`[data-meld="${g.last.meld}"]`)?.scrollIntoView({ block: 'nearest' });
+    if (drawn && (step || newHand)) animate(g, before, { you: st.you, newHand, dropped, back: backEl, face: cardEl });
+    dropped = null;
+    if (g?.result && shownResult !== g.handNo + g.phase) { shownResult = g.handNo + g.phase; setTimeout(() => { showResult(); if (g.phase === 'gameEnd' && dlg.open) confetti(dlg); }, 900); }
     else if (g?.result && dlg.open && dlg.dataset.kind === 'result') showResult();
     else if (dlg.open && ((dlg.dataset.kind === 'result' && !g?.result) || (dlg.dataset.kind === 'pick' && !(g && myTurn())))) dlg.close();
   }
@@ -206,7 +210,7 @@ function receive(m) {
 // ---------- Ansichten ----------
 const home = { name: store.get('name') || '', code: inviteCode() };
 function render() {
-  if (dragging) return;
+  if (dragging) return false;
   const scroll = $('.table')?.scrollTop, focus = document.activeElement?.id;
   let view;
   if (stopped) view = h('div', { class: 'front' }, logo(), h('p', {}, 'Dieser Tisch ist in einem anderen Fenster offen. Schliess es, bevor du hier weiterspielst.'), h('button', { class: 'btn main', onclick: () => location.reload() }, 'Hier weiterspielen'));
@@ -217,8 +221,10 @@ function render() {
   app.replaceChildren(view);
   if (scroll) { const t = $('.table'); if (t) t.scrollTop = scroll; }
   if (focus) document.getElementById(focus)?.focus({ preventScroll: true });
+  return true;
 }
-const logo = () => h('h1', { class: 'logo' }, 'Scala', h('b', {}, '40'));
+const logo = () => h('div', { class: 'sign' }, h('h1', { class: 'logo' }, 'Scala', h('b', {}, '40')),
+  h('div', { class: 'fan', 'aria-hidden': 'true' }, [10, 24, 37, 104].map(id => cardEl(id))));
 
 function homeView() {
   const go = msg => {
@@ -255,7 +261,7 @@ function lobbyView() {
     h('div', {}, h('p', {}, 'Tischcode'), h('div', { class: 'code' + (st.code.length > 5 ? ' long' : '') }, showCode(st.code))),
     hosting() && h('p', {}, 'Der Tisch läuft auf deinem Gerät. Lass diese Seite während der ganzen Partie offen und im Vordergrund.'),
     h('button', { class: 'btn', onclick: share }, 'Einladung teilen'),
-    h('ul', { class: 'seats' }, st.players.map((p, i) => h('li', {}, p.name,
+    h('ul', { class: 'seats' }, st.players.map((p, i) => h('li', {}, face(p, i), p.name,
       h('small', {}, [i === st.you && 'du', p.bot && 'Computer', p.pid === st.host && 'eröffnet die Partie', !p.online && 'nicht verbunden'].filter(Boolean).join(', ')),
       boss && i !== st.you && h('button', { class: 'link', onclick: () => send({ t: 'kick', pid: p.pid }), 'aria-label': `${p.name} entfernen` }, 'Entfernen')))),
     boss && h('div', { class: 'row' },
@@ -277,6 +283,7 @@ function sorted(ids, mode) {
   const k = id => (isJoker(id) ? 9999 : mode === 'suit' ? suitOf(id) * 100 + rankOf(id) : rankOf(id) * 100 + suitOf(id));
   return [...ids].sort((a, b) => k(a) - k(b));
 }
+const face = (p, i) => avatar(p.name, { drawn: p.bot, seat: i });
 const who = i => (i === st.you ? 'Du' : st.players[i].name);
 const myTurn = () => st.game.cur === st.you && ['draw', 'play'].includes(st.game.phase);
 
@@ -321,22 +328,22 @@ function gameView() {
     h('header', { class: 'top' },
       h('div', { class: 'rivals' }, rivals.map(i => {
         const p = st.players[i];
-        return h('div', { class: ['rival', live && g.cur === i && 'cur', !p.online && 'off', g.out[i] && 'out'].filter(Boolean).join(' ') },
-          h('strong', {}, p.name),
-          h('span', {}, p.gone ? 'gegangen' : g.out[i] ? 'ausgeschieden' : !p.online ? 'offline' : `${g.counts[i]} Karten`),
-          h('span', {}, `${g.scores[i]} Punkte`), balls(g.balls[i]), say(i));
+        return h('div', { 'data-seat': i, class: ['rival', live && g.cur === i && 'cur', !p.online && 'off', g.out[i] && 'out'].filter(Boolean).join(' ') },
+          face(p, i), h('div', {}, h('strong', {}, p.name),
+          h('span', {}, p.gone ? 'gegangen' : g.out[i] ? 'draussen' : !p.online ? 'offline' : `${g.counts[i]} Karten`),
+          h('span', {}, `${g.scores[i]} Punkte`), balls(g.balls[i])), say(i));
       })),
       h('button', { class: 'menu', 'aria-label': 'Menü', onclick: showMenu }, '☰')),
     h('section', { class: 'middle', 'data-drop': 'middle' },
-      h('button', { class: 'pile' + (mine && g.phase === 'draw' ? ' go' : ''), 'aria-label': 'Talon', onclick: () => tapDraw('stock') }, backEl()),
-      h('button', { class: 'pile' + (g.top == null ? ' empty' : '') + (mine && g.phase === 'draw' && g.top != null ? ' go' : ''), 'data-drop': 'discard', 'aria-label': 'Ablage', onclick: () => (g.phase === 'draw' ? tapDraw('discard') : discardSel()) }, g.top != null && cardEl(g.top)),
+      h('button', { class: 'pile' + (mine && g.phase === 'draw' ? ' go' : ''), 'data-pile': 'stock', 'aria-label': 'Talon', onclick: () => tapDraw('stock') }, backEl()),
+      h('button', { class: 'pile' + (g.top == null ? ' empty' : '') + (mine && g.phase === 'draw' && g.top != null ? ' go' : ''), 'data-drop': 'discard', 'data-pile': 'discard', 'aria-label': 'Ablage', onclick: () => (g.phase === 'draw' ? tapDraw('discard') : discardSel()) }, g.top != null && cardEl(g.top)),
       h('div', { class: 'status', 'aria-live': 'polite' }, statusText(g), h('small', {}, lastText(g)), h('small', { id: 'clock' }))),
-    h('p', { class: 'gino', 'data-drop': 'middle' }, h('b', {}, 'Gino: '), h('span', { id: 'quip' }, quip)),
+    h('p', { class: 'gino', 'data-drop': 'middle' }, avatar('gino', { drawn: true }), h('span', { class: 'bubble' }, h('b', {}, 'Gino: '), h('span', { id: 'quip' }, quip))),
     h('section', { class: 'table', 'data-drop': 'table', 'aria-label': 'Ausgelegte Kombinationen' },
       g.melds.length ? g.melds.map(m => h('button', { class: 'meld' + (fits(m) ? ' fit' : '') + (g.last?.meld === m.id ? ' new' : ''), 'data-drop': 'meld', 'data-meld': m.id, onclick: () => layOn(m, ids) }, m.cards.map(c => cardEl(c))))
         : h('p', { class: 'hint' }, g.out[st.you] ? 'Du bist draussen und schaust zu. Klugscheissen ist erlaubt.' : `Noch liegt nichts aus. Zum Rauskommen brauchst du ${OPEN_POINTS} Punkte in einem Zug.`)),
     h('footer', { class: 'me' + (mine ? ' cur' : '') }, say(st.you),
-      h('div', { class: 'meline' }, h('b', {}, `${st.players[st.you].name}, ${g.scores[st.you]} P.`), balls(g.balls[st.you]),
+      h('div', { class: 'meline', 'data-seat': st.you }, face(st.players[st.you], st.you), h('b', {}, st.players[st.you].name, h('small', {}, `${g.scores[st.you]} Punkte`)), balls(g.balls[st.you]),
         ...[['suit', 'Nach Farbe'], ['rank', 'Nach Wert']].map(([m, t]) => h('button', { onclick: () => { sortMode = m; store.set('sort', m); order = sorted(order, m); render(); } }, t))),
       h('div', { class: 'hand', 'data-drop': 'hand' }, order.map(id => cardEl(id, 'button', { class: [sel.has(id) && 'sel', fresh === id && 'fresh'].filter(Boolean).join(' '), 'data-id': id, 'aria-pressed': String(sel.has(id)), onpointerdown: e => grab(e, id), onclick: e => { if (e.detail === 0) toggle(id); } }))),
       h('div', { class: 'acts' },
@@ -396,6 +403,7 @@ function layOn(m, ids) {
 // Tippen wählt aus, Ziehen ordnet um, legt an oder wirft ab.
 function grab(e, id) {
   if (e.button) return;
+  dropped = null;
   const x0 = e.clientX, y0 = e.clientY, pid = e.pointerId, src = e.currentTarget;
   let ghost = null;
   const move = ev => {
@@ -412,7 +420,7 @@ function grab(e, id) {
     removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end);
     if (!ghost) { if (ev.type === 'pointerup') toggle(id); return; }
     ghost.remove(); dragging = false; document.body.classList.remove('dropping');
-    if (ev.type === 'pointerup' && st?.game) drop(id, ev.clientX, ev.clientY);
+    if (ev.type === 'pointerup' && st?.game) { dropped = new DOMRect(ev.clientX - 28, ev.clientY - 56, 56, 80); drop(id, ev.clientX, ev.clientY); }
     render();
   };
   addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
@@ -466,7 +474,8 @@ function showResult() {
   // Wer die Partie mit seiner Entscheidung aufhält
   const pending = !end && g.opts.balle ? st.players.flatMap((p, i) => (g.out[i] && !g.passed[i] && i !== me ? [i] : [])) : [];
   const fallen = r.over.filter(i => !r.back.includes(i)), line = resultLine(g, names());
-  open('result', h('h2', {}, title), line && h('p', { class: 'spruch' }, line),
+  const star = end ? g.winner : r.closer;
+  open('result', star != null && h('div', { class: 'hero' }, face(st.players[star], star)), h('h2', {}, title), line && h('p', { class: 'spruch' }, line),
     canBack && h('div', { class: 'balle' }, h('i', { class: 'ball' }),
       h('p', {}, h('b', {}, g.passed[me] ? 'Doch noch Lust?' : `${g.scores[me]} Punkte. Du bist draussen!`), ` Mit ${nth === 1 ? 'einer Balle' : `Balle Nummer ${nth}`} bist du wieder drin und machst mit ${g.ballScore} Punkten weiter.`),
       h('button', { class: 'btn main', onclick: () => send({ t: 'balle' }) }, 'Her mit der Balle!'),
@@ -515,7 +524,7 @@ function showRules() {
 
 /** Browser behalten alte Dateien bis zu zehn Minuten. Gibt es neuere, die Seite damit neu laden. */
 async function freshen() {
-  const files = ['./', ...['app', 'rules', 'game', 'bot', 'tables', 'net', 'mqtt', 'sprueche'].map(f => `./${f}.js`), './style.css'];
+  const files = ['./', ...['app', 'rules', 'game', 'bot', 'tables', 'net', 'mqtt', 'sprueche', 'bilder', 'bewegung'].map(f => `./${f}.js`), './style.css'];
   const text = async (f, cache) => { const r = await fetch(f, { cache }); if (!r.ok) throw new Error(f); return r.text(); };
   try {
     const changed = await Promise.all(files.map(async f => { const old = await text(f, 'force-cache'); return old !== await text(f, 'no-cache'); }));
