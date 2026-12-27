@@ -1,6 +1,7 @@
 // Kartenlogik von Scala 40 – wird vom Server UND vom Browser verwendet.
 // Karten-IDs: 0–103 = zwei Mal 52 Karten, 104–107 = Joker.
 export const OPEN_POINTS = 40;
+export const MAX_JOKERS = 2; // pro Kombination
 export const RANK = { 1: 'A', 11: 'J', 12: 'Q', 13: 'K' };
 export const SUIT_NAMES = ['Pik', 'Herz', 'Karo', 'Kreuz'];
 
@@ -31,7 +32,7 @@ const natural = id => ({ id, r: rankOf(id), s: suitOf(id) });
 /** Prüft fertig aufgelöste Karten ({id,r,s,joker?}) und baut daraus eine Kombination. */
 export function build(cards) {
   const n = cards.length;
-  if (n < 3 || cards.filter(c => c.joker).length > 1) return null;
+  if (n < 3 || cards.filter(c => c.joker).length > MAX_JOKERS) return null;
 
   if (cards.every(c => c.r === cards[0].r)) {
     if (n > 4 || new Set(cards.map(c => c.s)).size !== n) return null;
@@ -50,21 +51,29 @@ export function build(cards) {
   return null;
 }
 
-/** Alle gültigen Deutungen: ohne Joker höchstens eine, mit Joker evtl. mehrere. */
+/** Alle gültigen Deutungen: ohne Joker höchstens eine, mit Joker evtl. mehrere. «as» sagt, wofür die neuen Joker stehen. */
 function options(fixed, ids, type) {
   const jokers = ids.filter(isJoker);
   const base = [...fixed, ...ids.filter(id => !isJoker(id)).map(natural)];
-  if (jokers.length > 1) return [];
+  if (jokers.length > MAX_JOKERS || !base.length) return [];
   const ok = m => m && (!type || m.type === type);
   if (!jokers.length) {
     const m = build(base);
     return ok(m) ? [m] : [];
   }
   const out = [];
-  for (let s = 0; s < 4; s++) for (let r = 1; r <= 13; r++) {
-    const m = build([...base, { id: jokers[0], r, s, joker: true }]);
-    if (ok(m)) out.push({ ...m, as: { r, s } });
-  }
+  const { r: r0, s: s0 } = base[0];
+  // Joker sind austauschbar, darum jede Auswahl von Plätzen nur einmal prüfen.
+  const fill = (spots, from, as) => {
+    if (as.length === jokers.length) {
+      const m = build([...base, ...as.map((x, i) => ({ id: jokers[i], ...x, joker: true }))]);
+      if (ok(m)) out.push({ ...m, as });
+      return;
+    }
+    for (let i = from; i < spots.length; i++) fill(spots, i + 1, [...as, spots[i]]);
+  };
+  if (base.every(c => c.r === r0)) fill([0, 1, 2, 3].map(s => ({ r: r0, s })), 0, []);
+  if (base.every(c => c.s === s0)) fill(Array.from({ length: 13 }, (_, i) => ({ r: i + 1, s: s0 })), 0, []);
   return out.sort((a, b) => b.points - a.points);
 }
 export const meldOptions = ids => options([], ids);
@@ -94,6 +103,7 @@ export function bestMelds(ids) {
       if (s === 4) {
         if (cur.length >= 3) add(cur);
         if (cur.length >= 2 && cur.length < 4) for (const j of jokers) add([...cur, j]);
+        if (cur.length === 1 || cur.length === 2) jokers.forEach((j, i) => jokers.slice(i + 1).forEach(k => add([...cur, j, k])));
         return;
       }
       rec(s + 1, cur);
@@ -105,13 +115,13 @@ export function bestMelds(ids) {
   for (let s = 0; s < 4; s++) {
     const at = p => ids.flatMap((_, i) => (suit[i] === s && rank[i] === (p === 14 ? 1 : p) ? [i] : []));
     for (let from = 1; from <= 12; from++) {
-      const rec = (p, cur, j) => {
+      const rec = (p, cur, used) => {
         if (cur.length >= 3) add(cur);
         if (p > 14 || cur.length >= 13) return;
-        for (const i of at(p)) if (!cur.includes(i)) rec(p + 1, [...cur, i], j);
-        if (!j) for (const k of jokers) rec(p + 1, [...cur, k], true);
+        for (const i of at(p)) if (!cur.includes(i)) rec(p + 1, [...cur, i], used);
+        if (used.length < MAX_JOKERS) for (const k of jokers) if (!used.length || k > used[0]) rec(p + 1, [...cur, k], [...used, k]);
       };
-      rec(from, [], false);
+      rec(from, [], []);
     }
   }
   const byCard = ids.map((_, i) => [...cands].filter(([m]) => m & (1 << i)));

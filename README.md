@@ -48,7 +48,7 @@ Laufende Partien überstehen einen Neustart. Tische ohne Verbindung werden nach 
 
 ## Regeln
 
-Grundlage ist der [Wikipedia-Artikel zu Scala 40](https://de.wikipedia.org/wiki/Scala_40). Dazu kommen Hausregeln. Wählbar sind das Maximum (151, 101, 201 oder 501), die Wertung beim Schluss in einem Zug (doppelte Punkte oder 25 Abzug), der Wiedereinstieg mit einer Balle und eine Zeitbegrenzung. Fehlt jemand mitten in der Partie, spielt je nach Einstellung der Computer weiter oder ihr wartet.
+Grundlage ist der [Wikipedia-Artikel zu Scala 40](https://de.wikipedia.org/wiki/Scala_40). Dazu kommen Hausregeln. Wählbar sind das Maximum (151, 101, 201 oder 501), der Wiedereinstieg mit einer Balle und eine Zeitbegrenzung. Fehlt jemand mitten in der Partie, spielt je nach Einstellung der Computer weiter oder ihr wartet.
 
 Hausregeln:
 
@@ -56,12 +56,13 @@ Hausregeln:
 - Mit einer Balle kommt man nach der Runde wieder rein, so oft man will. Man macht mit der höchsten Punktzahl der anderen weiter, die noch dabei sind und keine Balle haben. Jedes Mal kommt eine Balle dazu.
 - Ist niemand ohne Balle mehr dabei, ist das Spiel zu Ende. Es gewinnt, wer am wenigsten Ballen hat, bei Gleichstand wer weniger Punkte hat. Geben alle anderen auf, gewinnt, wer übrig bleibt.
 - Von der Ablage darf man immer nehmen, auch vor dem Rauskommen, und die Karte gleich ausspielen. Die erste Auslage braucht trotzdem 40 Punkte in einem Zug.
+- Bis zu zwei Joker pro Kombination, niemals drei.
+- Wer in einem einzigen Zug rauskommt und Schluss macht, erhält dafür keine Extrapunkte.
 
 Wo der Artikel nichts festlegt, gilt hier:
 
 - Zwei Kartensätze mit vier Jokern, also 108 Karten.
 - Scalen bestehen aus einer einzigen Farbe, Sätze aus verschiedenen Farben.
-- Höchstens ein Joker pro Kombination.
 - Ein Ass auf der Hand zählt 11 Punkte, als einzige Karte nur 1.
 - Eine von der Ablage genommene Karte darf nicht im gleichen Zug wieder abgeworfen werden.
 - Das Recht zu beginnen wandert jede Runde weiter.

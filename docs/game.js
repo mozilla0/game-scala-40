@@ -1,16 +1,15 @@
 // Spielablauf von Scala 40. Einzige Stelle, die Züge ausführt; läuft auf dem Server oder beim Gastgeber.
-import { OPEN_POINTS, meldOptions, layOptions, canSwap, handPoints, randomInt } from './rules.js';
+import { OPEN_POINTS, meldOptions, layOptions, canSwap, handPoints, randomInt, rankOf, suitOf } from './rules.js';
 
 export class RuleError extends Error {}
 const need = (ok, msg) => { if (!ok) throw new RuleError(msg); };
 
-export const DEFAULT_OPTS = { target: 151, closed: 'double', balle: true, timer: 0, away: 'bot' };
+export const DEFAULT_OPTS = { target: 151, balle: true, timer: 0, away: 'bot' };
 export function cleanOpts(o = {}) {
   o = o && typeof o === 'object' ? o : {};
   const pick = (v, list, d) => (list.includes(v) ? v : d);
   return {
     target: pick(o.target, [101, 151, 201, 501], 151),
-    closed: pick(o.closed, ['double', 'bonus'], 'double'),
     balle: o.balle !== false, // wer das Maximum erreicht, darf mit einer Balle zurück
     timer: pick(o.timer, [0, 60, 120], 0),
     away: pick(o.away, ['bot', 'wait'], 'bot'), // wenn jemand fehlt: Computer spielt oder alle warten
@@ -145,7 +144,8 @@ function play(g, seat, a, rnd) {
       need(!(rest.length === 1 && g.turn.from === 'discard' && rest[0] === g.turn.card), 'Die aufgenommene Karte darf nicht als letzte übrig bleiben.');
       return rest;
     };
-    const choose = opts => (opts.length > 1 && a.as ? opts.find(o => o.as.r === a.as.r && o.as.s === a.as.s) : opts[0]);
+    const as = [].concat(a.as ?? []);
+    const choose = opts => (opts.length > 1 && as.length ? opts.find(o => o.as.length === as.length && o.as.every((x, i) => x.r === as[i]?.r && x.s === as[i]?.s)) : opts[0]);
 
     if (a.type === 'meld') {
       const m = choose(meldOptions(ids));
@@ -176,7 +176,7 @@ function play(g, seat, a, rnd) {
     need(g.opened[seat], `Joker tauschen darfst du erst nach deiner Eröffnung mit ${OPEN_POINTS} Punkten.`);
     const meld = g.melds.find(m => m.id === a.meld);
     need(meld && hand.includes(a.card) && canSwap(meld, a.card), 'Diese Karte ersetzt den Joker nicht.');
-    const i = meld.cards.findIndex(c => c.joker);
+    const i = meld.cards.findIndex(c => c.joker && c.r === rankOf(a.card) && c.s === suitOf(a.card));
     const { id, r, s } = meld.cards[i];
     meld.cards[i] = { id: a.card, r, s };
     hand.splice(hand.indexOf(a.card), 1, id);
@@ -187,12 +187,8 @@ function play(g, seat, a, rnd) {
 }
 
 function finish(g, closer) {
-  const closedHand = closer !== null && g.turn.openedNow; // chiuso in mano
+  const closedHand = closer !== null && g.turn.openedNow; // alles in einem Zug: gibt nur einen Spruch, keine Extrapunkte
   const points = g.hands.map((h, i) => (g.out[i] || closer === null || i === closer ? 0 : handPoints(h)));
-  if (closedHand) {
-    if (g.opts.closed === 'double') points.forEach((p, i) => { points[i] = p * 2; });
-    else points[closer] = -25;
-  }
   const alive = g.out.map((o, i) => (o ? -1 : i)).filter(i => i >= 0);
   alive.forEach(i => { g.scores[i] += points[i]; });
   const over = alive.filter(i => g.scores[i] >= g.opts.target);

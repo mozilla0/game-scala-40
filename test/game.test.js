@@ -16,21 +16,37 @@ test('Kombinationen und Punkte', () => {
   assert.equal(pts([c(1, 'P'), c(1, 'H'), c(1, 'K')]), 33);
   assert.equal(pts([c(5, 'P'), c(5, 'P', 1), c(5, 'K')]), undefined);
   assert.equal(pts([c(5, 'P'), c(6, 'H'), c(7, 'P')]), undefined);
-  assert.equal(pts([c(5, 'P'), J, J + 1]), undefined);
+  assert.equal(pts([c(5, 'P'), J, J + 1]), 18);
+  assert.equal(pts([J, J + 1, J + 2]), undefined);
+  assert.equal(pts([c(5, 'P'), c(6, 'P'), J, J + 1, J + 2]), undefined);
 });
 test('Joker hat wählbare Bedeutung', () => {
-  assert.deepEqual(meldOptions([c(5, 'P'), c(6, 'P'), J]).map(o => o.as.r), [7, 4]);
-  assert.deepEqual(meldOptions([c(5, 'P'), c(5, 'H'), J]).map(o => o.as.s), [2, 3]);
+  assert.deepEqual(meldOptions([c(5, 'P'), c(6, 'P'), J]).map(o => o.as[0].r), [7, 4]);
+  assert.deepEqual(meldOptions([c(5, 'P'), c(5, 'H'), J]).map(o => o.as[0].s), [2, 3]);
   const m = meldOptions([c(5, 'P'), J, c(7, 'P')])[0];
   assert.ok(canSwap(m, c(6, 'P', 1)));
   assert.equal(layOptions(m, [c(8, 'P'), c(4, 'P')]).length, 1);
-  assert.equal(layOptions(m, [J + 1]).length, 0);
+  const two = layOptions(m, [J + 1]);
+  assert.deepEqual(two.map(o => o.as[0].r), [8, 4]);
+  assert.equal(layOptions(two[0], [J + 2]).length, 0);
+  assert.equal(layOptions(m, [J + 1, J + 2]).length, 0);
+});
+test('Zwei Joker auslegen und den richtigen tauschen', () => {
+  const g = setup([c(12, 'P'), J, J + 1, c(11, 'P', 1), c(2, 'X'), c(3, 'X'), c(4, 'X')]);
+  g.opened[0] = true;
+  act(g, 0, { type: 'draw' });
+  act(g, 0, { type: 'meld', cards: [c(12, 'P'), J, J + 1], as: [{ r: 10, s: 0 }, { r: 11, s: 0 }] });
+  assert.deepEqual(g.melds[0].cards.map(x => x.r), [10, 11, 12]);
+  act(g, 0, { type: 'swap', meld: 1, card: c(11, 'P', 1) });
+  assert.deepEqual(g.melds[0].cards.map(x => x.id), [J, c(11, 'P', 1), c(12, 'P')]);
+  assert.ok(g.hands[0].includes(J + 1));
 });
 test('Beste Aufteilung', () => {
   const r = bestMelds([c(5, 'P'), c(5, 'H'), c(5, 'K'), c(6, 'K'), c(7, 'K'), c(12, 'X')]);
   assert.equal(r.points, 18);
   const t = Date.now();
   bestMelds([1, 2, 3, 4, 5, 6, 7, 53, 54, 55, 56, 104, 105, 106]);
+  bestMelds([4, 5, 6, 7, 17, 18, 19, 30, 31, 56, 104, 105, 106, 107]);
   assert.ok(Date.now() - t < 1500, `zu langsam: ${Date.now() - t} ms`);
 });
 
@@ -53,18 +69,16 @@ test('Eröffnung braucht 40 Punkte, Rücknahme stellt alles her', () => {
   act(g, 0, { type: 'discard', card: c(4, 'X') });
   assert.equal(g.cur, 1);
 });
-test('Schluss aus der Hand verdoppelt bzw. gibt Bonus', () => {
-  for (const [closed, exp] of [['double', [0, 70]], ['bonus', [-25, 35]]]) {
-    const g = setup([c(12, 'P'), c(12, 'H'), c(12, 'K'), c(12, 'X'), c(9, 'P')], { closed });
-    g.stock = [c(1, 'H'), c(13, 'H')];
-    g.hands[0].push(c(9, 'H'), c(9, 'K'));
-    act(g, 0, { type: 'draw' });
-    act(g, 0, { type: 'meld', cards: [c(12, 'P'), c(12, 'H'), c(12, 'K'), c(12, 'X')] });
-    act(g, 0, { type: 'meld', cards: [c(9, 'P'), c(9, 'H'), c(9, 'K')] });
-    act(g, 0, { type: 'discard', card: c(13, 'H') });
-    assert.deepEqual(g.scores, exp);
-    assert.equal(g.phase, 'handEnd');
-  }
+test('Schluss in einem Zug zählt normal', () => {
+  const g = setup([c(12, 'P'), c(12, 'H'), c(12, 'K'), c(12, 'X'), c(9, 'P')]);
+  g.stock = [c(1, 'H'), c(13, 'H')];
+  g.hands[0].push(c(9, 'H'), c(9, 'K'));
+  act(g, 0, { type: 'draw' });
+  act(g, 0, { type: 'meld', cards: [c(12, 'P'), c(12, 'H'), c(12, 'K'), c(12, 'X')] });
+  act(g, 0, { type: 'meld', cards: [c(9, 'P'), c(9, 'H'), c(9, 'K')] });
+  act(g, 0, { type: 'discard', card: c(13, 'H') });
+  assert.deepEqual(g.scores, [0, 35]);
+  assert.equal(g.phase, 'handEnd');
 });
 test('Ablage ist immer offen, 40 Punkte braucht es trotzdem', () => {
   const g = setup([c(5, 'P'), c(5, 'H'), c(10, 'P'), c(10, 'H'), c(10, 'K'), c(4, 'X'), c(3, 'X')]);

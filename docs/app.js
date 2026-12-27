@@ -241,7 +241,6 @@ function homeView() {
 
 const OPTS = {
   target: ['Draussen ab', [[151, '151 Punkten'], [101, '101 Punkten'], [201, '201 Punkten'], [501, '501 Punkten']]],
-  closed: ['Schluss in einem Zug', [['double', 'Die anderen zählen doppelt'], ['bonus', '25 Punkte Abzug für den Sieger']]],
   balle: ['Wer draussen ist', [[true, 'darf mit einer Balle wieder rein'], [false, 'bleibt draussen']]],
   away: ['Wenn jemand mitten in der Partie fehlt', [['bot', 'Der Computer spielt für ihn'], ['wait', 'Wir warten, ohne Computer']]],
   timer: ['Zeit pro Zug', [[0, 'unbegrenzt'], [60, '60 Sekunden'], [120, '2 Minuten']]],
@@ -377,8 +376,8 @@ function discard(card) {
 /** Lässt wählen, wofür der Joker steht, wenn mehrere Deutungen möglich sind. */
 function choose(opts, done) {
   if (opts.length < 2) return done(opts[0]);
-  open('pick', h('h2', {}, 'Wofür steht der Joker?'), h('div', { class: 'pick' }, opts.map(o =>
-    h('button', { 'aria-label': `Joker als ${nameOf(o.as.r, o.as.s)}`, onclick: () => { dlg.close(); done(o); } }, h('span', { class: 'meld' }, o.cards.map(c => cardEl(c))), `${o.points} Punkte`))));
+  open('pick', h('h2', {}, opts[0].as.length > 1 ? 'Wofür stehen die Joker?' : 'Wofür steht der Joker?'), h('div', { class: 'pick' }, opts.map(o =>
+    h('button', { 'aria-label': `Joker als ${o.as.map(x => nameOf(x.r, x.s)).join(' und ')}`, onclick: () => { dlg.close(); done(o); } }, h('span', { class: 'meld' }, o.cards.map(c => cardEl(c))), `${o.points} Punkte`))));
 }
 function meldSel(ids) {
   const opts = meldOptions(ids);
@@ -468,7 +467,6 @@ function showResult() {
       h('p', {}, h('b', {}, g.passed[me] ? 'Doch noch Lust?' : `${g.scores[me]} Punkte. Du bist draussen!`), ` Mit ${nth === 1 ? 'einer Balle' : `Balle Nummer ${nth}`} bist du wieder drin und machst mit ${g.ballScore} Punkten weiter.`),
       h('button', { class: 'btn main', onclick: () => send({ t: 'balle' }) }, 'Her mit der Balle!'),
       !g.passed[me] && h('button', { class: 'btn', onclick: () => send({ t: 'pass' }) }, 'Ich gebe auf')),
-    r.closedHand && h('p', {}, g.opts.closed === 'double' ? 'Alles in einem Zug ausgelegt: Die Punkte der anderen zählen doppelt.' : 'Alles in einem Zug ausgelegt: 25 Punkte Abzug.'),
     r.left && h('p', {}, `${list(r.over)} ${r.over.includes(me) ? 'hast' : 'hat'} den Tisch verlassen. Diese Runde zählt nicht.`),
     end && g.opts.balle && !r.left && h('p', {}, g.out.some((o, i) => !o && !g.balls[i]) ? 'Alle anderen haben aufgegeben.' : 'Niemand ohne Balle ist mehr dabei. Es gewinnt, wer am wenigsten Ballen hat, bei Gleichstand wer weniger Punkte hat.'),
     r.closer == null && !r.left && h('p', {}, 'Der Talon ist leer. Diese Runde zählt nicht.'),
@@ -504,8 +502,8 @@ function showRules() {
     h('h3', {}, 'Dein Zug'), ul('Zieh eine Karte, leg aus, was du willst, und wirf eine Karte ab.', 'Statt vom Talon darfst du immer auch die oberste Karte der Ablage nehmen und sie gleich ausspielen, auch bevor du rausgekommen bist.', 'Eine von der Ablage genommene Karte darfst du im gleichen Zug nicht wieder abwerfen.'),
     h('h3', {}, 'Kombinationen'), ul('Tris oder Quartett: drei oder vier gleiche Werte in verschiedenen Farben.', 'Scala: mindestens drei Karten einer Farbe in Folge. Das Ass steht vor der Zwei oder nach dem König.'),
     h('h3', {}, 'Rauskommen'), ul('Deine erste Auslage muss in einem Zug mindestens 40 Punkte zählen, auch verteilt auf mehrere Kombinationen.', 'Figuren zählen 10. Das Ass zählt vor der Zwei 1, sonst 11.', 'Erst danach darfst du an Kombinationen auf dem Tisch anlegen.'),
-    h('h3', {}, 'Joker'), ul('Ein Joker ersetzt jede Karte, höchstens einer pro Kombination.', 'Hast du eröffnet und hältst die Karte, für die ein Joker steht, tauschst du sie gegen ihn.'),
-    h('h3', {}, 'Schluss und Punkte'), ul('Zum Schluss brauchst du immer eine Karte zum Abwerfen.', 'Die anderen zählen ihre Handkarten: Joker 25, Ass 11, Figuren 10, sonst der Kartenwert.', 'Ist ein Ass die einzige Karte auf der Hand, zählt es nur 1.', 'Wer in einem einzigen Zug eröffnet und Schluss macht, verdoppelt die Punkte der anderen oder erhält 25 Abzug, je nach Tisch.'),
+    h('h3', {}, 'Joker'), ul('Ein Joker ersetzt jede Karte, höchstens zwei pro Kombination, niemals drei.', 'Hast du eröffnet und hältst die Karte, für die ein Joker steht, tauschst du sie gegen ihn.'),
+    h('h3', {}, 'Schluss und Punkte'), ul('Zum Schluss brauchst du immer eine Karte zum Abwerfen.', 'Die anderen zählen ihre Handkarten: Joker 25, Ass 11, Figuren 10, sonst der Kartenwert.', 'Ist ein Ass die einzige Karte auf der Hand, zählt es nur 1.'),
     h('h3', {}, 'Draussen und Balle'), ul('Ab 151 Punkten bist du draussen. Am Tisch lässt sich auch eine andere Grenze wählen.', 'Mit einer Balle kommst du nach der Runde wieder rein. Du machst mit der höchsten Punktzahl der anderen weiter, die noch dabei sind und keine Balle haben.', 'Das geht immer wieder, kostet aber jedes Mal eine Balle mehr.', 'Ist niemand ohne Balle mehr dabei, ist das Spiel zu Ende. Es gewinnt, wer am wenigsten Ballen hat, bei Gleichstand wer weniger Punkte hat.', 'Geben alle anderen auf, gewinnt, wer übrig bleibt.'),
     h('h3', {}, 'Bedienung'), ul('Karten antippen und «Auslegen» oder «Abwerfen» drücken.', 'Zum Anlegen Karte antippen, dann die gelb markierte Kombination.', 'Du kannst Karten auch ziehen: auf eine Kombination, auf die Ablage oder an einen anderen Platz in der Hand.'),
     closeBtn());
