@@ -48,7 +48,14 @@ Laufende Partien überstehen einen Neustart. Tische ohne Verbindung werden nach 
 
 ## Regeln
 
-Grundlage ist der [Wikipedia-Artikel zu Scala 40](https://de.wikipedia.org/wiki/Scala_40). Wählbar sind das Maximum (101, 201 oder 501), die Wertung beim Schluss in einem Zug (doppelte Punkte oder 25 Abzug), der Wiedereinstieg (Rientro) und eine Zeitbegrenzung. Fehlt jemand mitten in der Partie, spielt je nach Einstellung der Computer weiter oder ihr wartet.
+Grundlage ist der [Wikipedia-Artikel zu Scala 40](https://de.wikipedia.org/wiki/Scala_40). Dazu kommen Hausregeln. Wählbar sind das Maximum (151, 101, 201 oder 501), die Wertung beim Schluss in einem Zug (doppelte Punkte oder 25 Abzug), der Wiedereinstieg mit einer Balle und eine Zeitbegrenzung. Fehlt jemand mitten in der Partie, spielt je nach Einstellung der Computer weiter oder ihr wartet.
+
+Hausregeln:
+
+- Ab 151 Punkten ist man draussen.
+- Mit einer Balle kommt man nach der Runde wieder rein, so oft man will. Man macht mit der höchsten Punktzahl der anderen weiter, die noch dabei sind und keine Balle haben. Jedes Mal kommt eine Balle dazu.
+- Ist niemand ohne Balle mehr dabei, ist das Spiel zu Ende. Es gewinnt, wer am wenigsten Ballen hat, bei Gleichstand wer weniger Punkte hat. Geben alle anderen auf, gewinnt, wer übrig bleibt.
+- Von der Ablage darf man immer nehmen, auch vor dem Rauskommen, und die Karte gleich ausspielen. Die erste Auslage braucht trotzdem 40 Punkte in einem Zug.
 
 Wo der Artikel nichts festlegt, gilt hier:
 
@@ -56,7 +63,6 @@ Wo der Artikel nichts festlegt, gilt hier:
 - Scalen bestehen aus einer einzigen Farbe, Sätze aus verschiedenen Farben.
 - Höchstens ein Joker pro Kombination.
 - Ein Ass auf der Hand zählt 11 Punkte, als einzige Karte nur 1.
-- Der Wiedereinstieg gilt für alle und beliebig oft.
 - Eine von der Ablage genommene Karte darf nicht im gleichen Zug wieder abgeworfen werden.
 - Das Recht zu beginnen wandert jede Runde weiter.
 
@@ -70,6 +76,7 @@ Nicht umgesetzt sind das Spiel in Paaren, Machiavelli und die Variante mit 14 Ka
 | `docs/rules.js` | Kartenlogik |
 | `docs/game.js` | Spielablauf, prüft jeden Zug |
 | `docs/bot.js` | Computergegner |
+| `docs/sprueche.js` | Kommentare, Zurufe und Sprüche |
 | `docs/tables.js` | Tische und Plätze, auf dem Server oder beim Gastgeber |
 | `docs/net.js`, `docs/mqtt.js` | Verbindung ohne eigenen Server |
 | `src/server.js` | Webserver für den eigenen Betrieb |

@@ -39,7 +39,7 @@ button { cursor: pointer; border: 0; background: none; touch-action: manipulatio
 .settings { display: grid; gap: 12px; } .settings p { font-size: 15px; }
 
 /* Spieltisch */
-.game { height: 100%; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+.game { height: 100%; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr) auto; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
 .top { display: flex; align-items: stretch; background: var(--espresso); color: var(--paper); }
 .rivals { flex: 1; display: flex; min-width: 0; }
 .rival { flex: 1 1 0; min-width: 0; padding: 7px 8px 8px; position: relative; font-size: 13px; line-height: 1.3; border-bottom: 4px solid transparent; }
@@ -59,6 +59,14 @@ button { cursor: pointer; border: 0; background: none; touch-action: manipulatio
 .pile .n { position: absolute; right: -6px; bottom: -6px; min-width: 24px; padding: 1px 5px; border-radius: 12px; background: var(--espresso); color: var(--paper); font-size: 13px; font-weight: 650; text-align: center; }
 .pile.go { outline: 4px solid var(--lemon); outline-offset: 2px; }
 .status { font-weight: 650; font-size: 16px; line-height: 1.3; } .status small { display: block; font-weight: 450; font-size: 14px; }
+
+.gino { margin: 0 12px 10px; min-height: 2.6em; font-size: 14px; line-height: 1.3; }
+.balls { display: inline-flex; align-items: center; gap: 3px; }
+.balls i, .ball { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, var(--paper) 0 14%, var(--campari) 20%); box-shadow: 0 0 0 1px var(--espresso); }
+.rival .balls { display: flex; min-height: 15px; }
+.balle { position: relative; display: grid; gap: 12px; margin: 14px 0; padding: 14px; border-radius: 10px; background: var(--lemon); }
+.balle .ball { width: 34px; height: 34px; }
+.spruch { font-weight: 650; margin-bottom: 8px; }
 
 .table { overflow-y: auto; padding: 6px 10px 12px; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 10px 12px; background: var(--mint-pale); border-block: 2px solid var(--mint-deep); }
 .table .hint { margin: auto; text-align: center; max-width: 30ch; }
@@ -115,4 +123,5 @@ th:first-child, td:first-child { text-align: left; } tfoot td { font-weight: 700
 @media (prefers-reduced-motion: no-preference) {
   .hand .card { transition: transform .12s; }
   .pile.go { animation: go 1.4s ease-in-out infinite; } @keyframes go { 50% { outline-color: var(--espresso); } }
+  .balle .ball { animation: ball 1.1s cubic-bezier(.3, 0, .7, 1) 3; } @keyframes ball { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(min(60vw, 300px)) rotate(540deg); } }
 }

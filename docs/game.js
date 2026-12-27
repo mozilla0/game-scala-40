@@ -4,14 +4,14 @@ import { OPEN_POINTS, meldOptions, layOptions, canSwap, handPoints, randomInt } 
 export class RuleError extends Error {}
 const need = (ok, msg) => { if (!ok) throw new RuleError(msg); };
 
-export const DEFAULT_OPTS = { target: 101, closed: 'double', rientro: false, timer: 0, away: 'bot' };
+export const DEFAULT_OPTS = { target: 151, closed: 'double', balle: true, timer: 0, away: 'bot' };
 export function cleanOpts(o = {}) {
   o = o && typeof o === 'object' ? o : {};
   const pick = (v, list, d) => (list.includes(v) ? v : d);
   return {
-    target: pick(o.target, [101, 201, 501], 101),
+    target: pick(o.target, [101, 151, 201, 501], 151),
     closed: pick(o.closed, ['double', 'bonus'], 'double'),
-    rientro: o.rientro === true,
+    balle: o.balle !== false, // wer das Maximum erreicht, darf mit einer Balle zurück
     timer: pick(o.timer, [0, 60, 120], 0),
     away: pick(o.away, ['bot', 'wait'], 'bot'), // wenn jemand fehlt: Computer spielt oder alle warten
   };
@@ -29,6 +29,7 @@ export function newGame(count, opts, rnd) {
   const g = {
     opts: cleanOpts(opts), scores: Array(count).fill(0), out: Array(count).fill(false),
     starter: (rnd || randomInt)(count), handNo: 0, history: [], phase: 'handEnd', winner: null,
+    balls: Array(count).fill(0), passed: Array(count).fill(false), tick: (rnd || randomInt)(1000),
   };
   deal(g, rnd);
   return g;
@@ -41,6 +42,11 @@ const nextAlive = (g, i) => {
 
 export function deal(g, rnd) {
   need(g.phase === 'handEnd', 'Die Runde läuft noch.');
+  // Wer jetzt noch draussen ist, hat die Balle verschmäht. Auf diese Leute wartet niemand mehr.
+  g.out.forEach((o, i) => { if (o) g.passed[i] = true; });
+  settle(g);
+  if (g.phase === 'gameEnd') return;
+  g.tick++;
   if (g.handNo > 0) g.starter = nextAlive(g, g.starter);
   g.handNo++;
   const deck = shuffle(Array.from({ length: 108 }, (_, i) => i), rnd);
@@ -73,14 +79,18 @@ function refill(g, rnd) {
 const save = g => JSON.stringify({ hand: g.hands[g.cur], melds: g.melds, discard: g.discard, opened: g.opened, phase: g.phase, turn: g.turn });
 
 export function act(g, seat, a, rnd) {
+  play(g, seat, a, rnd);
+  g.tick++; // nur gültige Züge zählen
+}
+
+function play(g, seat, a, rnd) {
   need(g.phase === 'draw' || g.phase === 'play', 'Die Runde ist zu Ende.');
-  need(seat === g.cur, 'Du bist nicht am Zug.');
+  need(seat === g.cur, 'Pfoten weg, du bist nicht am Zug.');
   const hand = g.hands[seat];
 
   if (a.type === 'draw') {
-    need(g.phase === 'draw', 'Du hast schon gezogen.');
+    need(g.phase === 'draw', 'Du hast schon gezogen. Gierig?');
     if (a.from === 'discard') {
-      need(g.opened[seat], `Von der Ablage nehmen darfst du erst nach deiner Eröffnung mit ${OPEN_POINTS} Punkten.`);
       need(g.discard.length, 'Die Ablage ist leer.');
       g.snap = save(g);
       const card = g.discard.pop();
@@ -102,7 +112,7 @@ export function act(g, seat, a, rnd) {
     return;
   }
 
-  need(g.phase === 'play', 'Zieh zuerst eine Karte.');
+  need(g.phase === 'play', 'Zieh zuerst eine Karte, du Schlaumeier.');
 
   if (a.type === 'undo') {
     const s = JSON.parse(g.snap);
@@ -115,8 +125,8 @@ export function act(g, seat, a, rnd) {
   if (a.type === 'discard') {
     need(hand.includes(a.card), 'Diese Karte hast du nicht.');
     need(g.opened[seat] || g.turn.pts === 0,
-      `Deine Auslage zählt erst ${g.turn.pts} von ${OPEN_POINTS} Punkten. Leg mehr aus oder nimm den Zug zurück.`);
-    need(!(g.turn.from === 'discard' && a.card === g.turn.card), 'Die eben aufgenommene Karte darfst du nicht gleich wieder abwerfen.');
+      `Deine Auslage zählt erst ${g.turn.pts} von ${OPEN_POINTS} Punkten. Leg mehr aus oder nimm den Zug kleinlaut zurück.`);
+    need(!(g.turn.from === 'discard' && a.card === g.turn.card), 'Genommen ist genommen: Diese Karte darfst du nicht gleich wieder abwerfen.');
     hand.splice(hand.indexOf(a.card), 1);
     g.discard.push(a.card);
     g.last = { type: 'discard', seat, card: a.card };
@@ -139,15 +149,16 @@ export function act(g, seat, a, rnd) {
 
     if (a.type === 'meld') {
       const m = choose(meldOptions(ids));
-      need(m, 'Das ist keine gültige Kombination.');
+      need(m, 'Netter Versuch, aber das ist keine gültige Kombination.');
       const rest = keep();
       g.hands[seat] = rest;
       g.melds.push({ id: ++g.meldSeq, type: m.type, cards: m.cards, seat });
-      if (!g.opened[seat]) {
+      const before = g.opened[seat];
+      if (!before) {
         g.turn.pts += m.points;
         if (g.turn.pts >= OPEN_POINTS) { g.opened[seat] = true; g.turn.openedNow = true; }
       }
-      g.last = { type: 'meld', seat, meld: g.meldSeq, points: m.points };
+      g.last = { type: 'meld', seat, meld: g.meldSeq, points: m.points, opened: !before && g.opened[seat] };
       return;
     }
     need(g.opened[seat], `Anlegen darfst du erst nach deiner Eröffnung mit ${OPEN_POINTS} Punkten.`);
@@ -185,34 +196,75 @@ function finish(g, closer) {
   const alive = g.out.map((o, i) => (o ? -1 : i)).filter(i => i >= 0);
   alive.forEach(i => { g.scores[i] += points[i]; });
   const over = alive.filter(i => g.scores[i] >= g.opts.target);
-  const under = alive.filter(i => g.scores[i] < g.opts.target);
-  const back = [];
-  if (g.opts.rientro && under.length > 1) {
-    const top = Math.max(...under.map(i => g.scores[i]));
-    over.forEach(i => { g.scores[i] = top; back.push(i); });
-  } else over.forEach(i => { g.out[i] = true; });
+  over.forEach(i => { g.out[i] = true; });
 
-  g.result = { closer, closedHand, points, over, back };
-  g.history.push({ hand: g.handNo, closer, closedHand, points, back, totals: [...g.scores] });
+  g.result = { closer, closedHand, points, over, back: [] };
+  g.history.push({ hand: g.handNo, closer, closedHand, points, back: [] });
   g.phase = 'handEnd';
-  if (under.length === 1) { g.phase = 'gameEnd'; g.winner = under[0]; }
+  settle(g);
+}
+
+const inGame = g => g.out.flatMap((o, i) => (o ? [] : [i]));
+
+/** Prüft nach einer Runde, ob die Partie fertig ist. */
+function settle(g) {
+  if (g.phase !== 'handEnd') return;
+  const alive = inGame(g), end = winner => { g.phase = 'gameEnd'; g.winner = winner; };
+  if (g.opts.balle && !alive.some(i => !g.balls[i])) {
+    // Niemand ohne Balle ist mehr dabei: Es gewinnt, wer am wenigsten Ballen hat, dann wer weniger Punkte hat.
+    const rank = g.out.flatMap((_, i) => (g.passed[i] ? [] : [i])).sort((a, b) => g.balls[a] - g.balls[b] || g.scores[a] - g.scores[b]);
+    return end(rank[0]);
+  }
+  if (alive.length === 1 && (!g.opts.balle || g.out.every((o, i) => !o || g.passed[i]))) end(alive[0]);
+}
+
+/** Wieder einsteigen: eine Balle mehr und der höchste Punktestand der anderen, die noch keine Balle haben. */
+export function takeBall(g, seat) {
+  need(g.opts.balle, 'An diesem Tisch gibt es keine Ballen.');
+  need(g.phase === 'handEnd', 'Einsteigen kannst du nur zwischen zwei Runden.');
+  need(g.out[seat], 'Du bist ja noch dabei.');
+  g.scores[seat] = ballScore(g);
+  g.balls[seat]++;
+  g.out[seat] = g.passed[seat] = false;
+  g.result?.back.push(seat);
+  const row = g.history.at(-1);
+  if (row?.hand === g.handNo) row.back.push(seat);
+  g.tick++;
+}
+const ballScore = g => Math.max(...inGame(g).filter(i => !g.balls[i]).map(i => g.scores[i]));
+
+/** Auf die Balle verzichten. */
+export function pass(g, seat) {
+  if (!g.out[seat] || g.phase === 'gameEnd') return;
+  g.passed[seat] = true;
+  settle(g);
 }
 
 /** Jemand verlässt die Partie, ohne dass der Computer übernimmt: Karten zurück in den Talon. */
 export function retire(g, seat, rnd) {
-  if (g.out[seat] || g.phase === 'gameEnd') return;
+  if (g.phase === 'gameEnd') return;
+  if (g.out[seat]) return pass(g, seat);
   const running = g.phase !== 'handEnd', mine = running && g.cur === seat;
   if (mine && g.phase === 'play') act(g, seat, { type: 'undo' });
-  g.out[seat] = true;
+  g.out[seat] = g.passed[seat] = true;
   if (running) {
     g.stock = shuffle([...g.stock, ...g.hands[seat]], rnd);
     g.hands[seat] = [];
   }
-  const alive = g.out.flatMap((o, i) => (o ? [] : [i]));
-  if (alive.length === 1) {
-    if (running) g.result = { closer: null, closedHand: false, points: g.out.map(() => 0), over: [seat], back: [], left: true };
-    g.phase = 'gameEnd'; g.winner = alive[0];
+  if (running && inGame(g).length === 1) {
+    g.result = { closer: null, closedHand: false, points: g.out.map(() => 0), over: [seat], back: [], left: true };
+    g.phase = 'handEnd';
   } else if (mine) begin(g, nextAlive(g, seat));
+  settle(g);
+}
+
+/** Ergänzt gespeicherte Partien aus älteren Versionen. */
+export function upgrade(g) {
+  g.balls ??= g.out.map(() => 0);
+  g.passed ??= [...g.out];
+  g.tick ??= 0;
+  g.opts.balle ??= g.opts.rientro === true;
+  return g;
 }
 
 /** Sicht eines Spielers: fremde Handkarten nur als Anzahl. */
@@ -226,6 +278,7 @@ export function view(g, seat) {
     melds: g.melds, last: g.last, result: g.result, history: g.history,
     turn: { from: g.turn.from, pts: g.turn.pts, card: seat === g.cur ? g.turn.card : null,
       canUndo: g.phase === 'play' && (g.turn.from === 'discard' || !g.last || !['draw', 'undo'].includes(g.last.type)) },
+    balls: g.balls, passed: g.passed, tick: g.tick, ballScore: g.phase === 'handEnd' && g.opts.balle ? ballScore(g) : null,
     reveal: ended ? g.hands : null,
   };
 }

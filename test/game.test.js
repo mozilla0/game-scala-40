@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { meldOptions, layOptions, bestMelds, canSwap, handPoints } from '../docs/rules.js';
-import { newGame, act, view, deal, retire } from '../docs/game.js';
+import { newGame, act, view, deal, retire, takeBall, pass } from '../docs/game.js';
 import { botStep, simpleTurn } from '../docs/bot.js';
 
 const S = { P: 0, H: 1, K: 2, X: 3 }; // Pik, Herz, Karo, Kreuz
@@ -41,7 +41,6 @@ function setup(hand, opts) {
 }
 test('Eröffnung braucht 40 Punkte, Rücknahme stellt alles her', () => {
   const g = setup([c(5, 'P'), c(5, 'H'), c(5, 'K'), c(10, 'P'), c(10, 'H'), c(10, 'K'), c(4, 'X')]);
-  assert.throws(() => act(g, 0, { type: 'draw', from: 'discard' }), /Eröffnung/);
   assert.throws(() => act(g, 1, { type: 'draw' }), /nicht am Zug/);
   act(g, 0, { type: 'draw', from: 'stock' });
   act(g, 0, { type: 'meld', cards: [c(5, 'P'), c(5, 'H'), c(5, 'K')] });
@@ -67,15 +66,62 @@ test('Schluss aus der Hand verdoppelt bzw. gibt Bonus', () => {
     assert.equal(g.phase, 'handEnd');
   }
 });
-test('Rientro setzt auf den höchsten Stand unter dem Maximum', () => {
-  const g = newGame(3, { rientro: true });
-  g.scores = [10, 40, 90]; g.opened = [true, true, true]; g.cur = 0;
-  g.hands = [[c(2, 'P')], [c(3, 'P')], [c(13, 'P'), c(12, 'P')]];
+test('Ablage ist immer offen, 40 Punkte braucht es trotzdem', () => {
+  const g = setup([c(5, 'P'), c(5, 'H'), c(10, 'P'), c(10, 'H'), c(10, 'K'), c(4, 'X'), c(3, 'X')]);
+  g.discard = [c(5, 'K')];
+  act(g, 0, { type: 'draw', from: 'discard' });
+  assert.throws(() => act(g, 0, { type: 'discard', card: c(5, 'K') }), /nicht gleich wieder/);
+  act(g, 0, { type: 'meld', cards: [c(5, 'P'), c(5, 'H'), c(5, 'K')] });
+  assert.throws(() => act(g, 0, { type: 'discard', card: c(4, 'X') }), /15 von 40/);
+  act(g, 0, { type: 'meld', cards: [c(10, 'P'), c(10, 'H'), c(10, 'K')] });
+  act(g, 0, { type: 'discard', card: c(4, 'X') });
+  assert.ok(g.opened[0]); assert.equal(g.cur, 1);
+});
+/** Runde, in der Platz 0 schliesst und die anderen die angegebenen Punkte schreiben. */
+function round(g, scores, hands) {
+  g.scores = scores; g.opened = g.out.map(() => true); g.cur = 0; g.phase = 'draw';
+  g.hands = [[c(2, 'P')], ...hands];
   act(g, 0, { type: 'draw' });
   g.hands[0] = [c(2, 'P')];
   act(g, 0, { type: 'discard', card: c(2, 'P') });
-  assert.deepEqual(g.scores, [10, 43, 43]);
-  assert.equal(g.phase, 'handEnd');
+}
+const KQ = [c(13, 'P'), c(12, 'P')]; // 20 Punkte
+test('Balle: zurück mit dem höchsten Stand der anderen ohne Balle', () => {
+  const g = newGame(4, {});
+  assert.equal(g.opts.target, 151);
+  g.balls = [0, 0, 1, 0];
+  round(g, [10, 40, 120, 131], [[c(3, 'P')], [c(3, 'P')], KQ]);
+  assert.deepEqual(g.out, [false, false, false, true]);
+  assert.equal(view(g, 3).ballScore, 43);
+  assert.throws(() => takeBall(g, 1), /noch dabei/);
+  takeBall(g, 3);
+  assert.deepEqual(g.scores, [10, 43, 123, 43]); assert.deepEqual(g.balls, [0, 0, 1, 1]);
+  deal(g); assert.equal(g.hands[3].length, 13);
+});
+test('Zu zweit immer wieder rein, Ende wenn niemand ohne Balle übrig ist', () => {
+  const g = newGame(2, {});
+  for (let n = 1; n <= 3; n++) {
+    round(g, [100, 140], [KQ]);
+    assert.equal(g.phase, 'handEnd'); takeBall(g, 1);
+    assert.equal(g.balls[1], n); assert.equal(g.scores[1], 100); deal(g);
+  }
+  g.scores = [140, 100]; g.opened = [true, true]; g.cur = 1; g.hands = [KQ, [c(2, 'P')]];
+  act(g, 1, { type: 'draw' }); g.hands[1] = [c(2, 'P')]; act(g, 1, { type: 'discard', card: c(2, 'P') });
+  assert.equal(g.phase, 'gameEnd'); assert.equal(g.winner, 0); // 0 gegen 3 Ballen
+});
+test('Wer verzichtet oder nicht antwortet, bleibt draussen', () => {
+  for (const no of [g => pass(g, 1), g => deal(g)]) {
+    const g = newGame(2, {});
+    round(g, [0, 140], [KQ]); no(g);
+    assert.equal(g.phase, 'gameEnd'); assert.equal(g.winner, 0);
+  }
+  const off = newGame(2, { balle: false });
+  round(off, [0, 140], [KQ]);
+  assert.equal(off.phase, 'gameEnd');
+  const g = newGame(3, {});
+  round(g, [0, 140, 5], [KQ, [c(3, 'P')]]); deal(g);
+  assert.equal(g.hands[1].length, 0);
+  assert.throws(() => takeBall(g, 1), /zwischen zwei Runden/);
 });
 test('Fremde Karten bleiben geheim', () => {
   const g = newGame(3, {});
@@ -90,21 +136,22 @@ test('Ass allein auf der Hand zählt 1', () => {
   assert.equal(handPoints([J]), 25);
 });
 test('Ganze Partien mit Computergegnern: 108 Karten bleiben erhalten', () => {
-  let hands = 0, voids = 0, melded = 0;
+  let hands = 0, voids = 0, melded = 0, balls = 0;
   for (let n = 0; n < 24; n++) {
-    const g = newGame(2 + n % 4, { target: 101, rientro: n % 5 === 0 });
+    const g = newGame(2 + n % 4, { balle: n % 2 === 0 });
     let steps = 0;
     while (g.phase !== 'gameEnd') {
       assert.ok(++steps < 60000, 'Partie endet nicht');
-      if (g.phase === 'handEnd') { hands++; if (g.result.closer === null) voids++; deal(g); continue; }
+      if (g.phase === 'handEnd') { hands++; if (g.result.closer === null) voids++; g.out.forEach((o, i) => { if (o && g.opts.balle && n % 4) takeBall(g, i); }); deal(g); continue; }
       if (n % 6 === 1 && g.cur === 0) simpleTurn(g, 0); else botStep(g, g.cur);
       const all = [...g.stock, ...g.discard, ...g.hands.flat(), ...g.melds.flatMap(m => m.cards.map(x => x.id))];
       assert.equal(all.length, 108); assert.equal(new Set(all).size, 108);
       melded = Math.max(melded, g.melds.length);
     }
-    assert.equal(g.out.filter(o => !o).length, 1);
+    assert.ok(g.winner !== null); balls = Math.max(balls, ...g.balls);
+    if (!g.opts.balle) assert.equal(g.out.filter(o => !o).length, 1);
   }
-  console.log({ hands, voids, melded });
+  console.log({ hands, voids, melded, balls });
   assert.ok(handPoints([J]) === 25 && melded > 3);
 });
 test('Wer geht, scheidet ohne Computer aus', () => {

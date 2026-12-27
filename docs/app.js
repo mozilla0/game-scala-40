@@ -1,4 +1,5 @@
 import { OPEN_POINTS, meldOptions, layOptions, canSwap, isJoker, rankOf, suitOf, rankLabel, SUIT_NAMES } from './rules.js';
+import { REACT, GINO_IDLE, gino, ginoSlow, botSay, botBalle, resultLine, handLine, ballLine } from './sprueche.js';
 
 const $ = s => document.querySelector(s);
 const app = $('#app'), dlg = $('#dlg'), toastEl = $('#toast');
@@ -150,14 +151,35 @@ async function keepAwake() {
   try { wake = await navigator.wakeLock.request('screen'); } catch { /* z. B. Energiesparmodus */ }
 }
 
+// Gino kommentiert, Computergegner reden dazwischen. Beides entsteht aus dem Spielstand.
+let quip = '', slow = 0;
+const names = () => st.players.map(p => p.name);
+function speak(pid, text) {
+  says[pid] = text;
+  setTimeout(() => { if (says[pid] === text) { delete says[pid]; render(); } }, 3000);
+}
+function banter(g, old) {
+  if (!old) { quip = quip || gino(g, names()) || GINO_IDLE; return; }
+  if (old.tick === g.tick) return;
+  slow = 0;
+  const back = g.balls.flatMap((b, i) => (b > old.balls[i] ? [i] : []));
+  if (back.length) {
+    quip = back.map(i => ballLine(st.players[i].name, g.balls[i], g.tick)).join(' ');
+    back.forEach(i => { const t = botBalle(st.players[i]); if (t) speak(st.players[i].pid, t); });
+    return;
+  }
+  quip = gino(g, names()) || quip;
+  const s = botSay(g, st.players);
+  if (s) speak(st.players[s.seat].pid, s.text);
+}
+
 let says = {}, order = [], sel = new Set(), fresh = null, shownResult = null, dragging = false;
 function receive(m) {
   if (m.t === 'seat') { seat = { code: m.code, token: m.token }; store.set('seat', seat); setUrl(m.code); }
   else if (m.t === 'gone') { seat = null; st = null; store.set('seat', null); if (dlg.open) dlg.close(); home.code = ''; setUrl(''); if (guest) { guest.end(); guest = null; } render(); }
   else if (m.t === 'err') { toast(m.m); render(); }
   else if (m.t === 'react') {
-    says[m.pid] = m.e; const mine = m.e;
-    setTimeout(() => { if (says[m.pid] === mine) { delete says[m.pid]; render(); } }, 3000);
+    if (REACT[m.e]) speak(m.pid, REACT[m.e]);
     render();
   } else if (m.t === 'state') {
     const old = st; st = m; st.at = Date.now();
@@ -171,8 +193,9 @@ function receive(m) {
       else { order = [...known, ...added]; if (added.length === 1) fresh = added[0]; }
       if (!mine) fresh = null;
       sel = new Set([...sel].filter(id => g.hand.includes(id)));
+      banter(g, old?.game);
       keepAwake();
-    } else { shownResult = null; order = []; sel.clear(); if (host) keepAwake(); }
+    } else { quip = ''; shownResult = null; order = []; sel.clear(); if (host) keepAwake(); }
     render();
     if (g?.result && shownResult !== g.handNo + g.phase) { shownResult = g.handNo + g.phase; setTimeout(showResult, 700); }
     else if (g?.result && dlg.open && dlg.dataset.kind === 'result') showResult();
@@ -204,7 +227,7 @@ function homeView() {
   };
   const invited = !!inviteCode() && home.code === inviteCode();
   const join = () => (cleanCode(home.code).length === CODE_LEN ? go({ t: 'join', code: cleanCode(home.code) }) : toast(`Der Tischcode hat ${CODE_LEN} Buchstaben.`));
-  const open = h('button', { class: invited ? 'btn' : 'btn main', onclick: () => go({ t: 'create', opts: store.get('opts') || {} }) }, 'Neuen Tisch eröffnen');
+  const open = h('button', { class: invited ? 'btn' : 'btn main', onclick: () => go({ t: 'create', opts: store.get('regeln') || {} }) }, 'Neuen Tisch eröffnen');
   const joinRow = h('form', { class: 'join', onsubmit: e => { e.preventDefault(); join(); } },
     h('label', { class: 'field' }, 'Tischcode', h('input', { id: 'code', value: showCode(home.code), maxlength: CODE_LEN + 1, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', oninput: e => { home.code = cleanCode(e.target.value); } })),
     h('button', { class: invited ? 'btn main' : 'btn' }, 'Mitspielen'));
@@ -217,9 +240,9 @@ function homeView() {
 }
 
 const OPTS = {
-  target: ['Ausscheiden bei', [[101, '101 Punkten'], [201, '201 Punkten'], [501, '501 Punkten']]],
+  target: ['Draussen ab', [[151, '151 Punkten'], [101, '101 Punkten'], [201, '201 Punkten'], [501, '501 Punkten']]],
   closed: ['Schluss in einem Zug', [['double', 'Die anderen zählen doppelt'], ['bonus', '25 Punkte Abzug für den Sieger']]],
-  rientro: ['Wer das Maximum erreicht', [[false, 'scheidet aus'], [true, 'steigt wieder ein (Rientro)']]],
+  balle: ['Wer draussen ist', [[true, 'darf mit einer Balle wieder rein'], [false, 'bleibt draussen']]],
   away: ['Wenn jemand mitten in der Partie fehlt', [['bot', 'Der Computer spielt für ihn'], ['wait', 'Wir warten, ohne Computer']]],
   timer: ['Zeit pro Zug', [[0, 'unbegrenzt'], [60, '60 Sekunden'], [120, '2 Minuten']]],
 };
@@ -243,7 +266,7 @@ function lobbyView() {
     !boss && h('p', {}, `${st.players.find(p => p.pid === st.host)?.name} startet, sobald alle da sind.`),
     h('div', { class: 'settings' }, Object.entries(OPTS).map(([k, [label, list]]) => {
       if (!boss) return h('p', {}, `${label}: `, h('b', {}, list.find(([v]) => v === st.opts[k])[1]));
-      const s = h('select', { id: 'o-' + k, onchange: e => { const opts = { ...st.opts, [k]: list[e.target.selectedIndex][0] }; store.set('opts', opts); send({ t: 'opts', opts }); } }, list.map(([, text]) => h('option', {}, text)));
+      const s = h('select', { id: 'o-' + k, onchange: e => { const opts = { ...st.opts, [k]: list[e.target.selectedIndex][0] }; store.set('regeln', opts); send({ t: 'opts', opts }); } }, list.map(([, text]) => h('option', {}, text)));
       s.selectedIndex = list.findIndex(([v]) => v === st.opts[k]);
       return h('label', { class: 'field' }, label, s);
     })),
@@ -251,7 +274,6 @@ function lobbyView() {
 }
 
 // ---------- Spieltisch ----------
-const REACT = { bravo: 'Bravo!', mist: 'So ein Mist!', schnell: 'Mach mal vorwärts!', glueck: 'Glück gehabt!', ciao: 'Ciao!' };
 let sortMode = store.get('sort') || 'suit';
 function sorted(ids, mode) {
   const k = id => (isJoker(id) ? 9999 : mode === 'suit' ? suitOf(id) * 100 + rankOf(id) : rankOf(id) * 100 + suitOf(id));
@@ -281,17 +303,20 @@ function statusText(g) {
   if (host && !host.online && st.players.some((p, i) => i !== st.you && !p.bot)) return 'Keine Verbindung ins Internet. Ich verbinde neu …';
   if (g.phase === 'handEnd' || g.phase === 'gameEnd') return 'Die Runde ist zu Ende.';
   if (g.cur !== st.you) return st.players[g.cur].online ? `${st.players[g.cur].name} ist am Zug` : `${st.players[g.cur].name} ist am Zug, aber nicht verbunden`;
-  if (g.phase === 'draw') return g.opened[st.you] ? 'Zieh vom Talon oder nimm die Ablage' : 'Zieh eine Karte vom Talon';
+  if (g.phase === 'draw') return g.top == null ? 'Zieh eine Karte vom Talon' : 'Zieh vom Talon oder nimm die Ablage';
   if (!g.opened[st.you] && g.turn.pts) return `Eröffnung: ${g.turn.pts} von ${OPEN_POINTS} Punkten`;
   return 'Leg aus oder wirf eine Karte ab';
 }
+
+/** Gesammelte Ballen als kleine Kugeln, ab vier als Zahl. */
+const balls = n => n > 0 && h('span', { class: 'balls', role: 'img', 'aria-label': n === 1 ? '1 Balle' : `${n} Ballen` }, Array.from({ length: n > 3 ? 1 : n }, () => h('i')), n > 3 && `×${n}`);
 
 function gameView() {
   const g = st.game, n = st.players.length, mine = myTurn(), playing = mine && g.phase === 'play';
   const ids = order.filter(id => sel.has(id));
   const opts = playing && ids.length ? meldOptions(ids) : [];
   const rivals = Array.from({ length: n - 1 }, (_, k) => (st.you + 1 + k) % n);
-  const say = i => says[st.players[i].pid] && h('div', { class: 'say' }, REACT[says[st.players[i].pid]]);
+  const say = i => says[st.players[i].pid] && h('div', { class: 'say' }, says[st.players[i].pid]);
   const fits = m => playing && g.opened[st.you] && ids.length && ((ids.length === 1 && canSwap(m, ids[0])) || layOptions(m, ids).length > 0);
   const live = ['draw', 'play'].includes(g.phase);
   return h('div', { class: 'game' },
@@ -301,18 +326,19 @@ function gameView() {
         return h('div', { class: ['rival', live && g.cur === i && 'cur', !p.online && 'off', g.out[i] && 'out'].filter(Boolean).join(' ') },
           h('strong', {}, p.name),
           h('span', {}, p.gone ? 'gegangen' : g.out[i] ? 'ausgeschieden' : !p.online ? 'offline' : `${g.counts[i]} Karten`),
-          h('span', {}, `${g.scores[i]} Punkte`), say(i));
+          h('span', {}, `${g.scores[i]} Punkte`), balls(g.balls[i]), say(i));
       })),
       h('button', { class: 'menu', 'aria-label': 'Menü', onclick: showMenu }, '☰')),
     h('section', { class: 'middle' },
       h('button', { class: 'pile' + (mine && g.phase === 'draw' ? ' go' : ''), 'aria-label': `Talon, ${g.stock} Karten`, onclick: () => tapDraw('stock') }, backEl(), h('span', { class: 'n' }, g.stock)),
-      h('button', { class: 'pile' + (g.top == null ? ' empty' : '') + (mine && g.phase === 'draw' && g.opened[st.you] && g.top != null ? ' go' : ''), 'data-drop': 'discard', 'aria-label': 'Ablage', onclick: () => (g.phase === 'draw' ? tapDraw('discard') : discardSel()) }, g.top != null && cardEl(g.top)),
+      h('button', { class: 'pile' + (g.top == null ? ' empty' : '') + (mine && g.phase === 'draw' && g.top != null ? ' go' : ''), 'data-drop': 'discard', 'aria-label': 'Ablage', onclick: () => (g.phase === 'draw' ? tapDraw('discard') : discardSel()) }, g.top != null && cardEl(g.top)),
       h('div', { class: 'status', 'aria-live': 'polite' }, statusText(g), h('small', {}, lastText(g)), h('small', { id: 'clock' }))),
+    h('p', { class: 'gino' }, h('b', {}, 'Gino: '), h('span', { id: 'quip' }, quip)),
     h('section', { class: 'table', 'data-drop': 'table', 'aria-label': 'Ausgelegte Kombinationen' },
       g.melds.length ? g.melds.map(m => h('button', { class: 'meld' + (fits(m) ? ' fit' : '') + (g.last?.meld === m.id ? ' new' : ''), 'data-drop': 'meld', 'data-meld': m.id, onclick: () => layOn(m, ids) }, m.cards.map(c => cardEl(c))))
-        : h('p', { class: 'hint' }, g.out[st.you] ? 'Du bist ausgeschieden und schaust zu.' : `Noch liegt nichts aus. Für die Eröffnung brauchst du ${OPEN_POINTS} Punkte in einem Zug.`)),
+        : h('p', { class: 'hint' }, g.out[st.you] ? 'Du bist draussen und schaust zu. Klugscheissen ist erlaubt.' : `Noch liegt nichts aus. Zum Rauskommen brauchst du ${OPEN_POINTS} Punkte in einem Zug.`)),
     h('footer', { class: 'me' + (mine ? ' cur' : '') }, say(st.you),
-      h('div', { class: 'meline' }, h('b', {}, `${st.players[st.you].name}, ${g.scores[st.you]} Punkte`),
+      h('div', { class: 'meline' }, h('b', {}, `${st.players[st.you].name}, ${g.scores[st.you]} P.`), balls(g.balls[st.you]),
         ...[['suit', 'Nach Farbe'], ['rank', 'Nach Wert']].map(([m, t]) => h('button', { onclick: () => { sortMode = m; store.set('sort', m); order = sorted(order, m); render(); } }, t))),
       h('div', { class: 'hand', 'data-drop': 'hand' }, order.map(id => cardEl(id, 'button', { class: [sel.has(id) && 'sel', fresh === id && 'fresh'].filter(Boolean).join(' '), 'data-id': id, 'aria-pressed': String(sel.has(id)), onpointerdown: e => grab(e, id), onclick: e => { if (e.detail === 0) toggle(id); } }))),
       h('div', { class: 'acts' },
@@ -323,6 +349,9 @@ function gameView() {
 
 setInterval(() => {
   const el = $('#clock'); if (!el) return;
+  // Wer trödelt, bekommt von Gino etwas zu hören.
+  const g = st.game, late = Math.floor((Date.now() - st.at) / 25_000);
+  if (connected && ['draw', 'play'].includes(g.phase) && st.players[g.cur].online && late > slow && late < 5) { slow = late; quip = ginoSlow(g, names(), late); $('#quip').textContent = quip; }
   const left = st?.deadline == null ? null : Math.ceil((st.deadline - (Date.now() - st.at)) / 1000);
   const t = left == null ? '' : `Noch ${Math.max(0, left)} s`;
   if (el.textContent !== t) el.textContent = t;
@@ -331,7 +360,7 @@ setInterval(() => {
 function toggle(id) { sel.has(id) ? sel.delete(id) : sel.add(id); render(); }
 function tapDraw(from) {
   if (!myTurn()) return toast(`${st.players[st.game.cur].name} ist am Zug.`);
-  if (st.game.phase !== 'draw') return toast('Du hast schon gezogen.');
+  if (st.game.phase !== 'draw') return toast('Du hast schon gezogen. Gierig?');
   play({ type: 'draw', from });
 }
 function discardSel() {
@@ -342,8 +371,8 @@ function discardSel() {
 function discard(card) {
   const go = () => { sel.clear(); play({ type: 'discard', card }); };
   if (!isJoker(card)) return go();
-  open('ask', h('h2', {}, 'Joker abwerfen?'), h('p', {}, 'Wer schon eröffnet hat, kann ihn danach nehmen.'),
-    h('div', { class: 'stack' }, h('button', { class: 'btn main', onclick: () => { dlg.close(); go(); } }, 'Joker abwerfen'), h('button', { class: 'btn', onclick: () => dlg.close() }, 'Behalten')));
+  open('ask', h('h2', {}, 'Joker abwerfen?'), h('p', {}, 'Im Ernst? Der Nächste schnappt ihn sich und lacht dich aus.'),
+    h('div', { class: 'stack' }, h('button', { class: 'btn main', onclick: () => { dlg.close(); go(); } }, 'Ja, ich bin grosszügig'), h('button', { class: 'btn', onclick: () => dlg.close() }, 'Natürlich nicht')));
 }
 /** Lässt wählen, wofür der Joker steht, wenn mehrere Deutungen möglich sind. */
 function choose(opts, done) {
@@ -353,7 +382,7 @@ function choose(opts, done) {
 }
 function meldSel(ids) {
   const opts = meldOptions(ids);
-  if (!opts.length) return toast('Das ist keine gültige Kombination.');
+  if (!opts.length) return toast('Netter Versuch, aber das ist keine gültige Kombination.');
   choose(opts, o => { sel.clear(); play({ type: 'meld', cards: ids, as: o.as }); });
 }
 function layOn(m, ids) {
@@ -362,7 +391,7 @@ function layOn(m, ids) {
   if (!st.game.opened[st.you]) return toast(`Anlegen darfst du erst nach deiner Eröffnung mit ${OPEN_POINTS} Punkten.`);
   if (ids.length === 1 && canSwap(m, ids[0])) { sel.clear(); return play({ type: 'swap', meld: m.id, card: ids[0] }); }
   const opts = layOptions(m, ids);
-  if (!opts.length) return toast('Diese Karten passen hier nicht.');
+  if (!opts.length) return toast('Passt nicht. Auch nicht mit Gewalt.');
   choose(opts, o => { sel.clear(); play({ type: 'lay', meld: m.id, cards: ids, as: o.as }); });
 }
 
@@ -404,7 +433,7 @@ function drop(id, x, y) {
     order = order.filter(o => o !== id); order.splice(at, 0, id);
     return;
   }
-  if (!playing) return toast(myTurn() ? 'Zieh zuerst eine Karte.' : 'Du bist nicht am Zug.');
+  if (!playing) return toast(myTurn() ? 'Zieh zuerst eine Karte, du Schlaumeier.' : 'Pfoten weg, du bist nicht am Zug.');
   const group = sel.has(id) ? order.filter(o => sel.has(o)) : [id];
   if (kind === 'discard') discard(id);
   else if (kind === 'meld') layOn(st.game.melds.find(m => m.id === Number(el.dataset.meld)), group);
@@ -419,25 +448,38 @@ const closeBtn = () => h('div', { class: 'stack' }, h('button', { class: 'btn', 
 function scoreTable(g) {
   return h('div', { class: 'scroll' }, h('table', {},
     h('thead', {}, h('tr', {}, h('th', {}, 'Runde'), st.players.map(p => h('th', {}, p.name)))),
-    h('tbody', {}, g.history.map(r => h('tr', {}, h('td', {}, r.hand), r.points.map((p, i) => h('td', {}, r.closer === i ? (p ? `Schluss ${String(p).replace('-', '−')}` : 'Schluss') : p + (r.back.includes(i) ? ' R' : '')))))),
-    h('tfoot', {}, h('tr', {}, h('td', {}, 'Total'), g.scores.map(s => h('td', {}, String(s).replace('-', '−')))))));
+    h('tbody', {}, g.history.map(r => h('tr', {}, h('td', {}, r.hand), r.points.map((p, i) => h('td', {}, r.closer === i ? (p ? `Schluss ${String(p).replace('-', '−')}` : 'Schluss') : p + (r.back.includes(i) ? ' B' : '')))))),
+    h('tfoot', {}, h('tr', {}, h('td', {}, 'Total'), g.scores.map(s => h('td', {}, String(s).replace('-', '−')))),
+      g.balls.some(Boolean) && h('tr', {}, h('td', {}, 'Ballen'), g.balls.map(b => h('td', {}, b))))));
 }
 function showResult() {
   const g = st?.game; if (!g?.result) return;
   const r = g.result, end = g.phase === 'gameEnd', boss = st.players[st.you].pid === st.host, ready = st.players[st.you].ready;
   const title = end ? (g.winner === st.you ? 'Du gewinnst!' : `${who(g.winner)} gewinnt!`)
     : r.closer == null ? 'Keine Karten mehr' : r.closer === st.you ? 'Du machst Schluss!' : `${who(r.closer)} macht Schluss`;
-  const names = l => l.map(i => who(i)).join(', ');
-  open('result', h('h2', {}, title),
+  const list = l => l.map(i => who(i)).join(', ');
+  const me = st.you, out = g.out[me], canBack = !end && out && g.opts.balle;
+  const nth = g.balls[me] + 1;
+  // Wer die Partie mit seiner Entscheidung aufhält
+  const pending = !end && g.opts.balle ? st.players.flatMap((p, i) => (g.out[i] && !g.passed[i] && i !== me ? [i] : [])) : [];
+  const fallen = r.over.filter(i => !r.back.includes(i)), line = resultLine(g, names());
+  open('result', h('h2', {}, title), line && h('p', { class: 'spruch' }, line),
+    canBack && h('div', { class: 'balle' }, h('i', { class: 'ball' }),
+      h('p', {}, h('b', {}, g.passed[me] ? 'Doch noch Lust?' : `${g.scores[me]} Punkte. Du bist draussen!`), ` Mit ${nth === 1 ? 'einer Balle' : `Balle Nummer ${nth}`} bist du wieder drin und machst mit ${g.ballScore} Punkten weiter.`),
+      h('button', { class: 'btn main', onclick: () => send({ t: 'balle' }) }, 'Her mit der Balle!'),
+      !g.passed[me] && h('button', { class: 'btn', onclick: () => send({ t: 'pass' }) }, 'Ich gebe auf')),
     r.closedHand && h('p', {}, g.opts.closed === 'double' ? 'Alles in einem Zug ausgelegt: Die Punkte der anderen zählen doppelt.' : 'Alles in einem Zug ausgelegt: 25 Punkte Abzug.'),
-    r.left && h('p', {}, 'Alle anderen haben den Tisch verlassen.'),
+    r.left && h('p', {}, `${list(r.over)} ${r.over.includes(me) ? 'hast' : 'hat'} den Tisch verlassen. Diese Runde zählt nicht.`),
+    end && g.opts.balle && !r.left && h('p', {}, g.out.some((o, i) => !o && !g.balls[i]) ? 'Alle anderen haben aufgegeben.' : 'Niemand ohne Balle ist mehr dabei. Es gewinnt, wer am wenigsten Ballen hat, bei Gleichstand wer weniger Punkte hat.'),
     r.closer == null && !r.left && h('p', {}, 'Der Talon ist leer. Diese Runde zählt nicht.'),
-    !r.left && r.over.length > 0 && h('p', {}, r.back.length ? `Wiedereinstieg: ${names(r.back)}.` : `Ausgeschieden: ${names(r.over)}.`),
-    r.closer != null && st.players.map((p, i) => i !== r.closer && g.reveal[i].length > 0 && [h('h3', {}, `${p.name}: ${r.points[i]} Punkte`), h('div', { class: 'left' }, sorted(g.reveal[i], 'suit').map(c => cardEl(c)))]).flat(),
+    r.back.length > 0 && r.back.map(i => h('p', {}, ballLine(st.players[i].name, g.balls[i], g.handNo))),
+    !r.left && fallen.length > 0 && h('p', {}, `Draussen: ${list(fallen)}.`),
+    r.closer != null && st.players.map((p, i) => i !== r.closer && g.reveal[i].length > 0 && [h('h3', {}, `${p.name}: ${r.points[i]} Punkte`), h('p', {}, handLine(r.points[i], g.handNo + i)), h('div', { class: 'left' }, sorted(g.reveal[i], 'suit').map(c => cardEl(c)))]).flat(),
     h('h3', {}, 'Punktestand'), scoreTable(g),
     h('div', { class: 'stack' },
+      !end && pending.length > 0 && h('p', {}, `${list(pending)} ${pending.length > 1 ? 'überlegen' : 'überlegt'} noch: Balle nehmen oder aufgeben?`),
       !end && !g.out[st.you] && h('button', { class: 'btn main', disabled: ready, onclick: () => send({ t: 'ready' }) }, ready ? 'Warte auf die anderen …' : 'Nächste Runde'),
-      !end && g.out[st.you] && h('p', {}, 'Du schaust ab jetzt zu.'),
+      !end && out && (!canBack || g.passed[me]) && h('p', {}, 'Du schaust ab jetzt zu.'),
       end && boss && h('button', { class: 'btn main', onclick: () => send({ t: 'again' }) }, 'Noch eine Partie'),
       end && !boss && h('p', {}, `${st.players.find(p => p.pid === st.host)?.name} kann eine neue Partie eröffnen.`),
       (end || g.out[st.you]) && !(hosting() && !end) && h('button', { class: 'btn', onclick: () => send({ t: 'leave' }) }, hosting() ? 'Tisch schliessen' : 'Tisch verlassen')));
@@ -446,7 +488,7 @@ dlg.addEventListener('cancel', e => { if (dlg.dataset.kind === 'result') e.preve
 
 function showMenu() {
   const g = st.game;
-  open('menu', h('h2', {}, `Tisch ${showCode(st.code)}`), h('p', {}, 'Etwas in die Runde rufen:'),
+  open('menu', h('h2', {}, `Tisch ${showCode(st.code)}`), h('p', {}, 'Etwas Freundliches in die Runde rufen:'),
     h('div', { class: 'chips' }, Object.entries(REACT).map(([e, t]) => h('button', { class: 'btn', onclick: () => { dlg.close(); send({ t: 'react', e }); } }, t))),
     g.history.length > 0 && [h('h3', {}, 'Punktestand'), scoreTable(g)],
     h('div', { class: 'stack' },
@@ -459,11 +501,12 @@ function showRules() {
   const ul = (...l) => h('ul', {}, l.map(t => h('li', {}, t)));
   open('rules', h('h2', {}, 'So geht Scala 40'),
     h('p', {}, 'Gespielt wird mit zwei Kartensätzen und vier Jokern. Alle erhalten 13 Karten. Wer zuerst alle Karten los ist, macht Schluss.'),
-    h('h3', {}, 'Dein Zug'), ul('Zieh eine Karte, leg aus, was du willst, und wirf eine Karte ab.', 'Nach deiner Eröffnung darfst du statt vom Talon auch die oberste Karte der Ablage nehmen.'),
+    h('h3', {}, 'Dein Zug'), ul('Zieh eine Karte, leg aus, was du willst, und wirf eine Karte ab.', 'Statt vom Talon darfst du immer auch die oberste Karte der Ablage nehmen und sie gleich ausspielen, auch bevor du rausgekommen bist.', 'Eine von der Ablage genommene Karte darfst du im gleichen Zug nicht wieder abwerfen.'),
     h('h3', {}, 'Kombinationen'), ul('Tris oder Quartett: drei oder vier gleiche Werte in verschiedenen Farben.', 'Scala: mindestens drei Karten einer Farbe in Folge. Das Ass steht vor der Zwei oder nach dem König.'),
-    h('h3', {}, 'Eröffnung'), ul('Deine erste Auslage muss in einem Zug mindestens 40 Punkte zählen, auch verteilt auf mehrere Kombinationen.', 'Figuren zählen 10. Das Ass zählt vor der Zwei 1, sonst 11.', 'Erst danach darfst du an Kombinationen auf dem Tisch anlegen.'),
+    h('h3', {}, 'Rauskommen'), ul('Deine erste Auslage muss in einem Zug mindestens 40 Punkte zählen, auch verteilt auf mehrere Kombinationen.', 'Figuren zählen 10. Das Ass zählt vor der Zwei 1, sonst 11.', 'Erst danach darfst du an Kombinationen auf dem Tisch anlegen.'),
     h('h3', {}, 'Joker'), ul('Ein Joker ersetzt jede Karte, höchstens einer pro Kombination.', 'Hast du eröffnet und hältst die Karte, für die ein Joker steht, tauschst du sie gegen ihn.'),
-    h('h3', {}, 'Schluss und Punkte'), ul('Zum Schluss brauchst du immer eine Karte zum Abwerfen.', 'Die anderen zählen ihre Handkarten: Joker 25, Ass 11, Figuren 10, sonst der Kartenwert.', 'Ist ein Ass die einzige Karte auf der Hand, zählt es nur 1.', 'Wer in einem einzigen Zug eröffnet und Schluss macht, verdoppelt die Punkte der anderen oder erhält 25 Abzug, je nach Tisch.', 'Wer das Maximum erreicht, scheidet aus. Der Letzte gewinnt.', 'Mit Wiedereinstieg (Rientro) spielt man stattdessen mit dem höchsten Punktestand weiter, der noch unter dem Maximum liegt. Das gilt für alle und beliebig oft.'),
+    h('h3', {}, 'Schluss und Punkte'), ul('Zum Schluss brauchst du immer eine Karte zum Abwerfen.', 'Die anderen zählen ihre Handkarten: Joker 25, Ass 11, Figuren 10, sonst der Kartenwert.', 'Ist ein Ass die einzige Karte auf der Hand, zählt es nur 1.', 'Wer in einem einzigen Zug eröffnet und Schluss macht, verdoppelt die Punkte der anderen oder erhält 25 Abzug, je nach Tisch.'),
+    h('h3', {}, 'Draussen und Balle'), ul('Ab 151 Punkten bist du draussen. Am Tisch lässt sich auch eine andere Grenze wählen.', 'Mit einer Balle kommst du nach der Runde wieder rein. Du machst mit der höchsten Punktzahl der anderen weiter, die noch dabei sind und keine Balle haben.', 'Das geht immer wieder, kostet aber jedes Mal eine Balle mehr.', 'Ist niemand ohne Balle mehr dabei, ist das Spiel zu Ende. Es gewinnt, wer am wenigsten Ballen hat, bei Gleichstand wer weniger Punkte hat.', 'Geben alle anderen auf, gewinnt, wer übrig bleibt.'),
     h('h3', {}, 'Bedienung'), ul('Karten antippen und «Auslegen» oder «Abwerfen» drücken.', 'Zum Anlegen Karte antippen, dann die gelb markierte Kombination.', 'Du kannst Karten auch ziehen: auf eine Kombination, auf die Ablage oder an einen anderen Platz in der Hand.'),
     closeBtn());
 }

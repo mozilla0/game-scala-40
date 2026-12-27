@@ -27,12 +27,15 @@ const wanted = (g, hand, top) =>
   isJoker(top) || g.melds.some(m => canSwap(m, top) || layOptions(m, [top]).length) ||
   bestMelds([...hand, top]).melds.some(m => m.cards.some(c => c.id === top));
 
+/** Vor dem Rauskommen lohnt sich die Ablage, wenn sie eine Kombination wertvoller macht oder ein Joker ist. */
+const opens = (hand, top) => isJoker(top) || bestMelds([...hand, top]).points > bestMelds(hand).points;
+
 export function proposals(g, seat) {
   const hand = g.hands[seat], open = g.opened[seat];
   if (g.phase === 'draw') {
     const top = g.discard.at(-1);
     const list = [{ type: 'draw', from: 'stock' }];
-    if (open && top !== undefined && wanted(g, hand, top)) list.unshift({ type: 'draw', from: 'discard' });
+    if (top !== undefined && (open ? wanted(g, hand, top) : opens(hand, top))) list.unshift({ type: 'draw', from: 'discard' });
     return list;
   }
   const out = [];

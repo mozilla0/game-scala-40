@@ -1,14 +1,15 @@
 // Tische verwalten: beitreten, Züge annehmen, Computer und Abwesende spielen lassen.
 // Läuft auf dem Server (src/server.js) oder im Browser des Gastgebers (net.js).
 // Ein «sock» ist irgendeine Verbindung mit send(objekt) und close(code, grund).
-import { newGame, deal, act, retire, view, cleanOpts, RuleError } from './game.js';
+import { newGame, deal, act, retire, takeBall, pass, upgrade, view, cleanOpts, RuleError } from './game.js';
 import { botStep, simpleTurn } from './bot.js';
 import { randomInt } from './rules.js';
+import { REACT } from './sprueche.js';
 
 const NEXT_MS = 60_000, MAX_ROOMS = 500, MAX_PLAYERS = 5;
 const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const BOT_NAMES = ['Nonna Pina', 'Beppe', 'Ornella', 'Tino', 'Zio Aldo'];
-const REACTIONS = ['bravo', 'mist', 'schnell', 'glueck', 'ciao'];
+const REACTIONS = Object.keys(REACT);
 const newId = () => Array.from({ length: 32 }, () => ABC[randomInt(ABC.length)]).join('');
 const cleanName = n => String(n ?? '').replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, 16);
 
@@ -47,7 +48,13 @@ export function createTables({ codeLength = 5, botMs = 1100, offlineMs = 45_000,
       }, Math.max(0, ms));
     };
     if (g.phase === 'handEnd') {
-      const wait = humans(r).filter((p) => online(p) && !g.out[r.players.indexOf(p)] && !r.ready.has(p.pid));
+      // Ist nur noch eine Person drin, hängt die Partie an denen, die über ihre Balle entscheiden müssen.
+      const undecided = g.out.flatMap((o, i) => (o && !g.passed[i] ? [r.players[i]] : []));
+      if (g.out.filter(o => !o).length === 1 && undecided.length) {
+        if (undecided.some(online) || g.opts.away === 'wait') return;
+        return run(NEXT_MS, () => nextHand(r));
+      }
+      const wait = humans(r).filter((p) => online(p) && (undecided.includes(p) || !g.out[r.players.indexOf(p)]) && !r.ready.has(p.pid));
       if (humans(r).some(p => r.ready.has(p.pid)) && !wait.length) return run(0, () => nextHand(r));
       // Sind nur noch Computer im Spiel, geht es für die Zuschauenden rasch weiter.
       return run(wait.length ? NEXT_MS : 8000, () => nextHand(r));
@@ -63,7 +70,15 @@ export function createTables({ codeLength = 5, botMs = 1100, offlineMs = 45_000,
     r.deadline = Math.min(...ends);
     run(r.deadline - Date.now(), () => simpleTurn(g, g.cur));
   }
-  const update = r => { schedule(r); broadcast(r); };
+  /** Computer nehmen ihre Balle sofort. Wer gegangen ist, kommt nicht zurück. */
+  function botBalls(r) {
+    const g = r.game;
+    r.players.forEach((p, i) => {
+      if (!p.bot || g?.phase !== 'handEnd' || !g.out[i] || g.passed[i]) return;
+      p.gone ? pass(g, i) : takeBall(g, i);
+    });
+  }
+  const update = r => { botBalls(r); schedule(r); broadcast(r); };
 
   function nextHand(r) { r.ready.clear(); deal(r.game); }
 
@@ -144,6 +159,11 @@ export function createTables({ codeLength = 5, botMs = 1100, offlineMs = 45_000,
       if (!r.game) fail('Die Partie hat noch nicht begonnen.');
       act(r.game, r.players.indexOf(p), m.a && typeof m.a === 'object' ? m.a : {});
     },
+    balle(r, p) {
+      if (!r.game) fail('Die Partie hat noch nicht begonnen.');
+      takeBall(r.game, r.players.indexOf(p)); r.ready.add(p.pid);
+    },
+    pass(r, p) { if (r.game?.phase === 'handEnd') pass(r.game, r.players.indexOf(p)); },
     ready(r, p) { if (r.game?.phase === 'handEnd') r.ready.add(p.pid); },
     again(r, p) { hostOnly(r, p); if (r.game?.phase === 'gameEnd') { r.game = null; r.ready.clear(); r.players = r.players.filter(q => !q.gone); } },
     leave(r, p) {
@@ -192,7 +212,7 @@ export function createTables({ codeLength = 5, botMs = 1100, offlineMs = 45_000,
     },
     dump: () => [...rooms.values()].map(({ timer, ready, players, ...r }) => ({ ...r, ready: [...ready], players: players.map(({ sock, ...p }) => p) })),
     load(list) {
-      for (const r of list) rooms.set(r.code, { ...r, ready: new Set(r.ready), deadline: null, turnKey: null, players: r.players.map(p => ({ ...p, sock: null, since: Date.now() })) });
+      for (const r of list) rooms.set(r.code, { ...r, opts: cleanOpts(r.opts), game: r.game && upgrade(r.game), ready: new Set(r.ready), deadline: null, turnKey: null, players: r.players.map(p => ({ ...p, sock: null, since: Date.now() })) });
     },
   };
 }
