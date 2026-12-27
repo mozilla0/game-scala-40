@@ -1,6 +1,7 @@
 // Kartenlogik von Scala 40 – wird vom Server UND vom Browser verwendet.
 // Karten-IDs: 0–103 = zwei Mal 52 Karten, 104–107 = Joker.
 export const OPEN_POINTS = 40;
+export const OUT_POINTS = 151; // ab hier ist man draussen
 export const MAX_JOKERS = 2; // pro Kombination
 export const RANK = { 1: 'A', 11: 'J', 12: 'Q', 13: 'K' };
 export const SUIT_NAMES = ['Pik', 'Herz', 'Karo', 'Kreuz'];

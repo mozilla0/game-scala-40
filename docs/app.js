@@ -240,7 +240,6 @@ function homeView() {
 }
 
 const OPTS = {
-  target: ['Draussen ab', [[151, '151 Punkten'], [101, '101 Punkten'], [201, '201 Punkten'], [501, '501 Punkten']]],
   balle: ['Wer draussen ist', [[true, 'darf mit einer Balle wieder rein'], [false, 'bleibt draussen']]],
   away: ['Wenn jemand mitten in der Partie fehlt', [['bot', 'Der Computer spielt für ihn'], ['wait', 'Wir warten, ohne Computer']]],
   timer: ['Zeit pro Zug', [[0, 'unbegrenzt'], [60, '60 Sekunden'], [120, '2 Minuten']]],
@@ -328,11 +327,11 @@ function gameView() {
           h('span', {}, `${g.scores[i]} Punkte`), balls(g.balls[i]), say(i));
       })),
       h('button', { class: 'menu', 'aria-label': 'Menü', onclick: showMenu }, '☰')),
-    h('section', { class: 'middle' },
-      h('button', { class: 'pile' + (mine && g.phase === 'draw' ? ' go' : ''), 'aria-label': `Talon, ${g.stock} Karten`, onclick: () => tapDraw('stock') }, backEl(), h('span', { class: 'n' }, g.stock)),
+    h('section', { class: 'middle', 'data-drop': 'middle' },
+      h('button', { class: 'pile' + (mine && g.phase === 'draw' ? ' go' : ''), 'aria-label': 'Talon', onclick: () => tapDraw('stock') }, backEl()),
       h('button', { class: 'pile' + (g.top == null ? ' empty' : '') + (mine && g.phase === 'draw' && g.top != null ? ' go' : ''), 'data-drop': 'discard', 'aria-label': 'Ablage', onclick: () => (g.phase === 'draw' ? tapDraw('discard') : discardSel()) }, g.top != null && cardEl(g.top)),
       h('div', { class: 'status', 'aria-live': 'polite' }, statusText(g), h('small', {}, lastText(g)), h('small', { id: 'clock' }))),
-    h('p', { class: 'gino' }, h('b', {}, 'Gino: '), h('span', { id: 'quip' }, quip)),
+    h('p', { class: 'gino', 'data-drop': 'middle' }, h('b', {}, 'Gino: '), h('span', { id: 'quip' }, quip)),
     h('section', { class: 'table', 'data-drop': 'table', 'aria-label': 'Ausgelegte Kombinationen' },
       g.melds.length ? g.melds.map(m => h('button', { class: 'meld' + (fits(m) ? ' fit' : '') + (g.last?.meld === m.id ? ' new' : ''), 'data-drop': 'meld', 'data-meld': m.id, onclick: () => layOn(m, ids) }, m.cards.map(c => cardEl(c))))
         : h('p', { class: 'hint' }, g.out[st.you] ? 'Du bist draussen und schaust zu. Klugscheissen ist erlaubt.' : `Noch liegt nichts aus. Zum Rauskommen brauchst du ${OPEN_POINTS} Punkte in einem Zug.`)),
@@ -404,6 +403,7 @@ function grab(e, id) {
     if (!ghost) {
       if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 9) return;
       dragging = true; ghost = cardEl(id, 'span', { class: 'ghost' }); document.body.append(ghost); src.classList.add('drag');
+      if (myTurn() && st.game.phase === 'play') document.body.classList.add('dropping');
     }
     ghost.style.left = ev.clientX + 'px'; ghost.style.top = ev.clientY + 'px';
   };
@@ -411,7 +411,7 @@ function grab(e, id) {
     if (ev.pointerId !== pid) return;
     removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end);
     if (!ghost) { if (ev.type === 'pointerup') toggle(id); return; }
-    ghost.remove(); dragging = false;
+    ghost.remove(); dragging = false; document.body.classList.remove('dropping');
     if (ev.type === 'pointerup' && st?.game) drop(id, ev.clientX, ev.clientY);
     render();
   };
@@ -436,7 +436,11 @@ function drop(id, x, y) {
   const group = sel.has(id) ? order.filter(o => sel.has(o)) : [id];
   if (kind === 'discard') discard(id);
   else if (kind === 'meld') layOn(st.game.melds.find(m => m.id === Number(el.dataset.meld)), group);
-  else if (kind === 'table') { if (group.length > 2) meldSel(group); else toast('Wähl zuerst alle Karten der Kombination aus.'); }
+  else if (group.length > 2) meldSel(group);
+  else if (group.length === 2) toast('Zwei Karten? Zum Auslegen brauchst du drei, zum Abwerfen eine.');
+  // Knapp neben eine passende Kombination gezielt: lieber nachfragen als abwerfen.
+  else if (kind === 'table' && st.game.opened[st.you] && st.game.melds.some(m => canSwap(m, id) || layOptions(m, [id]).length)) toast('Knapp daneben. Zieh die Karte direkt auf die Kombination oder zum Abwerfen auf die Ablage.');
+  else discard(id);
 }
 
 // ---------- Dialoge ----------
@@ -504,9 +508,19 @@ function showRules() {
     h('h3', {}, 'Rauskommen'), ul('Deine erste Auslage muss in einem Zug mindestens 40 Punkte zählen, auch verteilt auf mehrere Kombinationen.', 'Figuren zählen 10. Das Ass zählt vor der Zwei 1, sonst 11.', 'Erst danach darfst du an Kombinationen auf dem Tisch anlegen.'),
     h('h3', {}, 'Joker'), ul('Ein Joker ersetzt jede Karte, höchstens zwei pro Kombination, niemals drei.', 'Hast du eröffnet und hältst die Karte, für die ein Joker steht, tauschst du sie gegen ihn.'),
     h('h3', {}, 'Schluss und Punkte'), ul('Zum Schluss brauchst du immer eine Karte zum Abwerfen.', 'Die anderen zählen ihre Handkarten: Joker 25, Ass 11, Figuren 10, sonst der Kartenwert.', 'Ist ein Ass die einzige Karte auf der Hand, zählt es nur 1.'),
-    h('h3', {}, 'Draussen und Balle'), ul('Ab 151 Punkten bist du draussen. Am Tisch lässt sich auch eine andere Grenze wählen.', 'Mit einer Balle kommst du nach der Runde wieder rein. Du machst mit der höchsten Punktzahl der anderen weiter, die noch dabei sind und keine Balle haben.', 'Das geht immer wieder, kostet aber jedes Mal eine Balle mehr.', 'Ist niemand ohne Balle mehr dabei, ist das Spiel zu Ende. Es gewinnt, wer am wenigsten Ballen hat, bei Gleichstand wer weniger Punkte hat.', 'Geben alle anderen auf, gewinnt, wer übrig bleibt.'),
-    h('h3', {}, 'Bedienung'), ul('Karten antippen und «Auslegen» oder «Abwerfen» drücken.', 'Zum Anlegen Karte antippen, dann die gelb markierte Kombination.', 'Du kannst Karten auch ziehen: auf eine Kombination, auf die Ablage oder an einen anderen Platz in der Hand.'),
+    h('h3', {}, 'Draussen und Balle'), ul('Ab 151 Punkten bist du draussen.', 'Mit einer Balle kommst du nach der Runde wieder rein. Du machst mit der höchsten Punktzahl der anderen weiter, die noch dabei sind und keine Balle haben.', 'Das geht immer wieder, kostet aber jedes Mal eine Balle mehr.', 'Ist niemand ohne Balle mehr dabei, ist das Spiel zu Ende. Es gewinnt, wer am wenigsten Ballen hat, bei Gleichstand wer weniger Punkte hat.', 'Geben alle anderen auf, gewinnt, wer übrig bleibt.'),
+    h('h3', {}, 'Bedienung'), ul('Karten antippen und «Auslegen» oder «Abwerfen» drücken.', 'Zum Anlegen Karte antippen, dann die gelb markierte Kombination.', 'Du kannst Karten auch ziehen: auf eine Kombination, zum Abwerfen in die Spielmitte oder an einen anderen Platz in der Hand.'),
     closeBtn());
 }
 
-render(); connect();
+/** Browser behalten alte Dateien bis zu zehn Minuten. Gibt es neuere, die Seite damit neu laden. */
+async function freshen() {
+  const files = ['./', ...['app', 'rules', 'game', 'bot', 'tables', 'net', 'mqtt', 'sprueche'].map(f => `./${f}.js`), './style.css'];
+  const text = async (f, cache) => { const r = await fetch(f, { cache }); if (!r.ok) throw new Error(f); return r.text(); };
+  try {
+    const changed = await Promise.all(files.map(async f => { const old = await text(f, 'force-cache'); return old !== await text(f, 'no-cache'); }));
+    if (changed.includes(true)) location.reload();
+  } catch { /* offline: mit der vorhandenen Fassung weiterspielen */ }
+}
+
+render(); connect(); freshen();

@@ -48,7 +48,7 @@ Laufende Partien überstehen einen Neustart. Tische ohne Verbindung werden nach 
 
 ## Regeln
 
-Grundlage ist der [Wikipedia-Artikel zu Scala 40](https://de.wikipedia.org/wiki/Scala_40). Dazu kommen Hausregeln. Wählbar sind das Maximum (151, 101, 201 oder 501), der Wiedereinstieg mit einer Balle und eine Zeitbegrenzung. Fehlt jemand mitten in der Partie, spielt je nach Einstellung der Computer weiter oder ihr wartet.
+Grundlage ist der [Wikipedia-Artikel zu Scala 40](https://de.wikipedia.org/wiki/Scala_40). Dazu kommen Hausregeln. Wählbar sind der Wiedereinstieg mit einer Balle und eine Zeitbegrenzung. Fehlt jemand mitten in der Partie, spielt je nach Einstellung der Computer weiter oder ihr wartet.
 
 Hausregeln:
 

@@ -102,7 +102,6 @@ function round(g, scores, hands) {
 const KQ = [c(13, 'P'), c(12, 'P')]; // 20 Punkte
 test('Balle: zurück mit dem höchsten Stand der anderen ohne Balle', () => {
   const g = newGame(4, {});
-  assert.equal(g.opts.target, 151);
   g.balls = [0, 0, 1, 0];
   round(g, [10, 40, 120, 131], [[c(3, 'P')], [c(3, 'P')], KQ]);
   assert.deepEqual(g.out, [false, false, false, true]);

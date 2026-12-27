@@ -1,15 +1,14 @@
 // Spielablauf von Scala 40. Einzige Stelle, die Züge ausführt; läuft auf dem Server oder beim Gastgeber.
-import { OPEN_POINTS, meldOptions, layOptions, canSwap, handPoints, randomInt, rankOf, suitOf } from './rules.js';
+import { OPEN_POINTS, OUT_POINTS, meldOptions, layOptions, canSwap, handPoints, randomInt, rankOf, suitOf } from './rules.js';
 
 export class RuleError extends Error {}
 const need = (ok, msg) => { if (!ok) throw new RuleError(msg); };
 
-export const DEFAULT_OPTS = { target: 151, balle: true, timer: 0, away: 'bot' };
+export const DEFAULT_OPTS = { balle: true, timer: 0, away: 'bot' };
 export function cleanOpts(o = {}) {
   o = o && typeof o === 'object' ? o : {};
   const pick = (v, list, d) => (list.includes(v) ? v : d);
   return {
-    target: pick(o.target, [101, 151, 201, 501], 151),
     balle: o.balle !== false, // wer das Maximum erreicht, darf mit einer Balle zurück
     timer: pick(o.timer, [0, 60, 120], 0),
     away: pick(o.away, ['bot', 'wait'], 'bot'), // wenn jemand fehlt: Computer spielt oder alle warten
@@ -191,7 +190,7 @@ function finish(g, closer) {
   const points = g.hands.map((h, i) => (g.out[i] || closer === null || i === closer ? 0 : handPoints(h)));
   const alive = g.out.map((o, i) => (o ? -1 : i)).filter(i => i >= 0);
   alive.forEach(i => { g.scores[i] += points[i]; });
-  const over = alive.filter(i => g.scores[i] >= g.opts.target);
+  const over = alive.filter(i => g.scores[i] >= OUT_POINTS);
   over.forEach(i => { g.out[i] = true; });
 
   g.result = { closer, closedHand, points, over, back: [] };

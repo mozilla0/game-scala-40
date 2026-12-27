@@ -56,10 +56,10 @@ button { cursor: pointer; border: 0; background: none; touch-action: manipulatio
 .pile { position: relative; width: 58px; height: 82px; border-radius: 7px; padding: 0; }
 .pile .card { --card-w: 58px; }
 .pile.empty { box-shadow: inset 0 0 0 2px var(--mint-deep); }
-.pile .n { position: absolute; right: -6px; bottom: -6px; min-width: 24px; padding: 1px 5px; border-radius: 12px; background: var(--espresso); color: var(--paper); font-size: 13px; font-weight: 650; text-align: center; }
 .pile.go { outline: 4px solid var(--lemon); outline-offset: 2px; }
 .status { font-weight: 650; font-size: 16px; line-height: 1.3; } .status small { display: block; font-weight: 450; font-size: 14px; }
 
+.dropping .pile[data-drop] { outline: 4px solid var(--campari); outline-offset: 2px; }
 .gino { margin: 0 12px 10px; min-height: 2.6em; font-size: 14px; line-height: 1.3; }
 .balls { display: inline-flex; align-items: center; gap: 3px; }
 .balls i, .ball { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, var(--paper) 0 14%, var(--campari) 20%); box-shadow: 0 0 0 1px var(--espresso); }
@@ -85,7 +85,7 @@ button { cursor: pointer; border: 0; background: none; touch-action: manipulatio
 .hand .card.sel { transform: translateY(-9px); box-shadow: 0 0 0 3px var(--campari); }
 .hand .card.fresh:not(.sel) { box-shadow: 0 0 0 3px var(--lemon); }
 .hand .card.drag { opacity: .35; }
-.ghost { position: fixed; z-index: 50; pointer-events: none; transform: translate(-50%, -70%) rotate(4deg); --card-w: 56px; }
+.card.ghost { position: fixed; z-index: 50; pointer-events: none; transform: translate(-50%, -70%) rotate(4deg); --card-w: 56px; }
 .acts { display: grid; grid-template-columns: auto 1fr 1fr; gap: 8px; padding: 10px 4px 0; }
 .acts .btn { padding: 0 10px; white-space: nowrap; font-size: 15px; }
 
