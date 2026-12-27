@@ -11,7 +11,7 @@ const DATA = process.env.DATA_DIR || join(ROOT, '..', 'data');
 const PORT = Number(process.env.PORT ?? 8040);
 
 // ---------- Statische Dateien ----------
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8' };
 const server = http.createServer(async (req, res) => {
   let path;
   try { path = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.writeHead(400).end(); return; }
@@ -21,8 +21,17 @@ const server = http.createServer(async (req, res) => {
   const type = MIME[extname(file)];
   if (!file.startsWith(ROOT) || !type || !['GET', 'HEAD'].includes(req.method)) { res.writeHead(404).end(); return; }
   try {
-    const body = await readFile(file);
-    res.writeHead(200, {
+    let body = await readFile(file), status = 200;
+    // Safari spielt Audio nur ab, wenn der Server Teilbereiche liefert
+    const range = type.startsWith('audio/') && /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || ''), extra = type.startsWith('audio/') ? { 'accept-ranges': 'bytes' } : {};
+    if (range) {
+      const from = Number(range[1]), to = Math.min(range[2] ? Number(range[2]) : Infinity, body.length - 1);
+      if (from > to) { res.writeHead(416, { 'content-range': `bytes */${body.length}` }).end(); return; }
+      extra['content-range'] = `bytes ${from}-${to}/${body.length}`;
+      body = body.subarray(from, to + 1); status = 206;
+    }
+    res.writeHead(status, {
+      ...extra,
       'content-type': type,
       'cache-control': extname(file) === '.woff2' ? 'public, max-age=31536000' : 'no-cache',
       'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',

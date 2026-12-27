@@ -89,6 +89,8 @@ Nicht umgesetzt sind das Spiel in Paaren, Machiavelli und die Variante mit 14 Ka
 | `docs/rules.js` | Kartenlogik |
 | `docs/game.js` | Spielablauf, prüft jeden Zug |
 | `docs/bilder.js`, `docs/bewegung.js` | Gezeichnete Figuren, fliegende Karten |
+| `docs/klang.js`, `docs/klang/` | Klänge und Barmusik |
+| `werkzeug/musik.py` | Rechnet Musik und Jingles aus Instrumentenaufnahmen |
 | `docs/bot.js` | Computergegner |
 | `docs/sprueche.js` | Kommentare, Zurufe und Sprüche |
 | `docs/tables.js` | Tische und Plätze, auf dem Server oder beim Gastgeber |
@@ -98,5 +100,21 @@ Nicht umgesetzt sind das Spiel in Paaren, Machiavelli und die Variante mit 14 Ka
 Jedes Gerät erhält nur die eigenen Karten.
 
 Tests: `npm test`
+
+## Klänge und Musik
+
+Beim Mischen, Ziehen, Auslegen und Abwerfen klingen echte Karten, beim Sieg gibt es Applaus. Am Tisch läuft leise Barmusik: Santa Lucia (Teodoro Cottrau), eine traditionelle Tarantella und Funiculì funiculà (Luigi Denza). Die Melodien sind gemeinfrei, das Arrangement ist eigens für das Spiel gemacht. Klänge und Musik lassen sich auf der Startseite, am Tisch und im Menü einzeln ausschalten.
+
+Alle Aufnahmen stehen unter [CC0](https://creativecommons.org/publicdomain/zero/1.0/deed.de) und wurden zugeschnitten und angepasst:
+
+| Klang | Quelle |
+| --- | --- |
+| Karten, Joker, Balle | [Casino Audio](https://opengameart.org/content/54-casino-sound-effects-cards-dice-chips) von Kenney |
+| Applaus | [Applause in a large hall or church](https://opengameart.org/content/applause-in-a-large-hall-or-church) von eXpl0it3r |
+| Jubelruf | [Cheers](https://opengameart.org/content/cheers-0) von Nocturnal_Vanguard |
+| Akkordeon | [Button Accordion HN](https://github.com/freepats/button-accordion-HN) von FreePats, gespielt von Jeff Stauffer |
+| Mandolinenstimme, Signal «Du bist dran» | [Hungarian Zither](https://github.com/sfzinstruments/hungarian_zither) |
+| Gitarre | [Black And Green Guitars](https://github.com/sfzinstruments/karoryfer.black-and-green-guitars) von Karoryfer Samples |
+| Kontrabass, Tamburin | [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) von Versilian Studios |
 
 Schriften: Shrikhand und Instrument Sans, beide unter der SIL Open Font License (Lizenzen in `docs/fonts`).

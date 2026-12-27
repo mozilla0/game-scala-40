@@ -2,6 +2,7 @@ import { OPEN_POINTS, meldOptions, layOptions, canSwap, isJoker, rankOf, suitOf,
 import { REACT, GINO_IDLE, gino, ginoSlow, botSay, botBalle, resultLine, handLine, ballLine } from './sprueche.js';
 import { figure, jester, avatar } from './bilder.js';
 import { snapshot, animate, confetti } from './bewegung.js';
+import { sound, toggle as toggleSound, atTable, moveSound, resultSound } from './klang.js';
 
 const $ = s => document.querySelector(s);
 const app = $('#app'), dlg = $('#dlg'), toastEl = $('#toast');
@@ -200,8 +201,12 @@ function receive(m) {
     const drawn = render();
     if (step && g.last?.meld) document.querySelector(`[data-meld="${g.last.meld}"]`)?.scrollIntoView({ block: 'nearest' });
     if (drawn && (step || newHand)) animate(g, before, { you: st.you, newHand, dropped, back: backEl, face: cardEl });
+    if (step || newHand) {
+      const ball = !newHand && g.balls.some((b, i) => b > old.game.balls[i]), live = x => x.cur === m.you && ['draw', 'play'].includes(x.phase);
+      moveSound(g, { newHand, ball, myTurn: live(g) && (newHand || !live(old.game)) });
+    }
     dropped = null;
-    if (g?.result && shownResult !== g.handNo + g.phase) { shownResult = g.handNo + g.phase; setTimeout(() => { showResult(); if (g.phase === 'gameEnd' && dlg.open) confetti(dlg); }, 900); }
+    if (g?.result && shownResult !== g.handNo + g.phase) { shownResult = g.handNo + g.phase; setTimeout(() => { showResult(); if (old?.game) resultSound(g, st?.you); if (g.phase === 'gameEnd' && dlg.open) confetti(dlg); }, 900); }
     else if (g?.result && dlg.open && dlg.dataset.kind === 'result') showResult();
     else if (dlg.open && ((dlg.dataset.kind === 'result' && !g?.result) || (dlg.dataset.kind === 'pick' && !(g && myTurn())))) dlg.close();
   }
@@ -219,10 +224,16 @@ function render() {
     seat && h('button', { class: 'link', onclick: giveUp }, 'Diesen Tisch vergessen')) : homeView();
   else view = st.game ? gameView() : lobbyView();
   app.replaceChildren(view);
+  atTable(!!st && !stopped);
   if (scroll) { const t = $('.table'); if (t) t.scrollTop = scroll; }
   if (focus) document.getElementById(focus)?.focus({ preventScroll: true });
   return true;
 }
+/** Zwei Schalter: Klänge und Musik. */
+const soundRow = () => h('div', { class: 'sound' }, [['sfx', 'Klänge'], ['music', 'Musik']].map(([k, t]) => {
+  const label = () => `${t} ${sound[k] ? 'an' : 'aus'}`;
+  return h('button', { type: 'button', 'aria-pressed': String(sound[k]), onclick: e => { toggleSound(k); e.currentTarget.textContent = label(); e.currentTarget.setAttribute('aria-pressed', String(sound[k])); } }, label());
+}));
 const logo = () => h('div', { class: 'sign' }, h('h1', { class: 'logo' }, 'Scala', h('b', {}, '40')),
   h('div', { class: 'fan', 'aria-hidden': 'true' }, [10, 24, 37, 104].map(id => cardEl(id))));
 
@@ -242,6 +253,7 @@ function homeView() {
     h('div', { class: 'stack' },
       h('label', { class: 'field' }, 'Dein Name', h('input', { id: 'name', value: home.name, maxlength: 16, autocomplete: 'nickname', oninput: e => { home.name = e.target.value; } })),
       invited ? [joinRow, open] : [open, joinRow]),
+    soundRow(),
     h('button', { class: 'link', onclick: showRules }, 'Spielregeln lesen'));
 }
 
@@ -274,6 +286,7 @@ function lobbyView() {
       s.selectedIndex = list.findIndex(([v]) => v === st.opts[k]);
       return h('label', { class: 'field' }, label, s);
     })),
+    soundRow(),
     h('div', {}, h('button', { class: 'link', onclick: showRules }, 'Spielregeln lesen'), h('button', { class: 'link', onclick: () => send({ t: 'leave' }) }, hosting() ? 'Tisch schliessen' : 'Tisch verlassen')));
 }
 
@@ -499,7 +512,7 @@ dlg.addEventListener('cancel', e => { if (dlg.dataset.kind === 'result') e.preve
 
 function showMenu() {
   const g = st.game;
-  open('menu', h('h2', {}, `Tisch ${showCode(st.code)}`), h('p', {}, 'Etwas Freundliches in die Runde rufen:'),
+  open('menu', h('h2', {}, `Tisch ${showCode(st.code)}`), soundRow(), h('p', {}, 'Etwas Freundliches in die Runde rufen:'),
     h('div', { class: 'chips' }, Object.entries(REACT).map(([e, t]) => h('button', { class: 'btn', onclick: () => { dlg.close(); send({ t: 'react', e }); } }, t))),
     g.history.length > 0 && [h('h3', {}, 'Punktestand'), scoreTable(g)],
     h('div', { class: 'stack' },
@@ -524,7 +537,7 @@ function showRules() {
 
 /** Browser behalten alte Dateien bis zu zehn Minuten. Gibt es neuere, die Seite damit neu laden. */
 async function freshen() {
-  const files = ['./', ...['app', 'rules', 'game', 'bot', 'tables', 'net', 'mqtt', 'sprueche', 'bilder', 'bewegung'].map(f => `./${f}.js`), './style.css'];
+  const files = ['./', ...['app', 'rules', 'game', 'bot', 'tables', 'net', 'mqtt', 'sprueche', 'bilder', 'bewegung', 'klang'].map(f => `./${f}.js`), './style.css'];
   const text = async (f, cache) => { const r = await fetch(f, { cache }); if (!r.ok) throw new Error(f); return r.text(); };
   try {
     const changed = await Promise.all(files.map(async f => { const old = await text(f, 'force-cache'); return old !== await text(f, 'no-cache'); }));
