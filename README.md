@@ -22,7 +22,7 @@ Am Computer liegen alle Karten in einer Reihe:
 
 **Im Browser installieren.** Chrome zeigt auf der Startseite den Knopf «Als App installieren». Auf iPhone und iPad geht es in Safari über Teilen, «Zum Home-Bildschirm». Diese Fassung bleibt von selbst aktuell.
 
-**Android-App.** Die Datei `Scala40-….apk` liegt unter [Releases](https://github.com/mozilla0/game-scala-40/releases). Beim ersten Mal fragt Android, ob Apps aus dieser Quelle erlaubt sind. Es braucht Android 8 oder neuer. App und Website spielen am gleichen Tisch, solange beide auf dem gleichen Stand sind.
+**Android-App.** Veröffentlichte Fassungen (`Scala40-….apk`) stehen unter [Releases](https://github.com/mozilla0/game-scala-40/releases). Fehlt dort eine, lässt sie sich selber bauen. Beim ersten Mal fragt Android, ob Apps aus dieser Quelle erlaubt sind. Es braucht Android 8 oder neuer. App und Website spielen am gleichen Tisch, solange beide auf dem gleichen Stand sind.
 
 Selber bauen, unter Ubuntu und ohne Android Studio:
 
