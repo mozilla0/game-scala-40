@@ -1,5 +1,6 @@
 // Klänge und Barmusik. Browser erlauben Ton erst nach dem ersten Tippen, darum wird bis dann nichts geladen.
 const KEY = 'scala40.klang', MUSIC = .15;
+const APP = location.hostname === 'appassets.androidplatform.net' || location.protocol === 'scala40:';
 const load = () => { try { return { sfx: true, music: true, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { return { sfx: true, music: true }; } };
 export const sound = load();
 let ctx, bed, bedGain, wanted = false;
@@ -22,11 +23,13 @@ function unlock() {
   if (ctx.state !== 'running') ctx.resume().catch(() => {});
   if (sound.sfx) NAMES.forEach(fetchBuffer);
   if (sound.music && !bed) {
-    bed = new Audio('./klang/barmusik.mp3');
+    bed = new Audio();
     bed.loop = true;
     bedGain = ctx.createGain(); bedGain.gain.value = 0;
     ctx.createMediaElementSource(bed).connect(bedGain).connect(ctx.destination);
-    bed.play().then(update, () => { /* beim nächsten Tippen nochmals */ });
+    // In den Apps gibt es keine Teilbereiche, dort muss die Musik ganz geladen sein
+    const start = src => { bed.src = src; return bed.play(); };
+    (APP ? fetch('./klang/barmusik.mp3').then(r => r.blob()).then(b => start(URL.createObjectURL(b))) : start('./klang/barmusik.mp3')).then(update, () => { /* beim nächsten Tippen nochmals */ });
   } else update();
 }
 for (const e of ['pointerup', 'keydown']) addEventListener(e, unlock, { capture: true, passive: true });
@@ -36,7 +39,7 @@ function update() {
   if (!bed) return;
   const on = sound.music && wanted && !document.hidden;
   bedGain.gain.setTargetAtTime(on ? MUSIC : 0, ctx.currentTime, .6);
-  if (on && bed.paused) bed.play().catch(() => {});
+  if (on && bed.paused && bed.src) bed.play().catch(() => {});
   if (!on && !bed.paused) bed.pause();
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) ctx?.resume().catch(() => {}); update(); });

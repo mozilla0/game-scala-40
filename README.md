@@ -4,7 +4,7 @@
 
 Das italienische Kartenspiel Scala 40 fürs Handy. Zwei bis fünf Leute spielen über das Internet am gleichen Tisch, jeder auf dem eigenen Gerät. Auf Wunsch setzt ihr Computergegner dazu, zu zweit geht es auch ganz ohne.
 
-Es braucht keine App aus dem Store: Seite öffnen, Tisch eröffnen, Link teilen. Über «Zum Home-Bildschirm» startet das Spiel wie eine App.
+Es braucht keine App aus dem Store: Seite öffnen, Tisch eröffnen, Link teilen. Nach dem ersten Besuch läuft das Spiel gegen den Computer auch ohne Internet.
 
 Direkt spielen: <https://mozilla0.github.io/game-scala-40/>
 
@@ -17,6 +17,20 @@ Direkt spielen: <https://mozilla0.github.io/game-scala-40/>
 Am Computer liegen alle Karten in einer Reihe:
 
 <img src="bilder/computer.png" alt="Spieltisch in Computergrösse" width="800">
+
+## Als App
+
+**Im Browser installieren.** Chrome zeigt auf der Startseite den Knopf «Als App installieren». Auf iPhone und iPad geht es in Safari über Teilen, «Zum Home-Bildschirm». Diese Fassung bleibt von selbst aktuell.
+
+**Android-App.** Die Datei `Scala40-….apk` liegt unter [Releases](https://github.com/mozilla0/game-scala-40/releases). Beim ersten Mal fragt Android, ob Apps aus dieser Quelle erlaubt sind. Es braucht Android 8 oder neuer. App und Website spielen am gleichen Tisch, solange beide auf dem gleichen Stand sind.
+
+Selber bauen, unter Ubuntu und ohne Android Studio:
+
+    SCHLUESSEL=scala40.jks PASSWORT=… android/bauen.sh Scala40.apk
+
+Die nötigen Pakete stehen am Anfang des Skripts. Für ein Update braucht es den gleichen Schlüssel und eine höhere `versionCode` in `android/AndroidManifest.xml`. Schlüssel und Passwort gehören nicht ins Repo.
+
+**Apple TV.** Eine App dafür gibt es nicht: xtool baut nur für iPhone und iPad, und tvOS kann keine Webseiten anzeigen. Über AirPlay lässt sich das Spiel vom iPhone oder iPad auf den Fernseher spiegeln. Dann sehen aber alle deine Karten.
 
 ## Zwei Betriebsarten
 
@@ -95,6 +109,8 @@ Nicht umgesetzt sind das Spiel in Paaren, Machiavelli und die Variante mit 14 Ka
 | `docs/sprueche.js` | Kommentare, Zurufe und Sprüche |
 | `docs/tables.js` | Tische und Plätze, auf dem Server oder beim Gastgeber |
 | `docs/net.js`, `docs/mqtt.js` | Verbindung ohne eigenen Server |
+| `docs/sw.js` | Offline-Modus. Neue Dateien in `docs` dort eintragen |
+| `android/` | Android-App und Skript zum Bauen |
 | `src/server.js` | Webserver für den eigenen Betrieb |
 
 Jedes Gerät erhält nur die eigenen Karten.

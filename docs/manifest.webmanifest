@@ -1,6 +1,6 @@
 {
   "name": "Scala 40", "short_name": "Scala 40", "lang": "de-CH",
-  "start_url": "./", "display": "standalone", "orientation": "portrait",
+  "id": "./", "start_url": "./", "description": "Scala 40 mit Hausregeln, zu zweit bis zu fünft oder gegen den Computer.", "categories": ["games"], "display": "standalone", "orientation": "portrait",
   "background_color": "#17614e", "theme_color": "#2b1712",
   "icons": [
     { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" },

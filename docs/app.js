@@ -58,7 +58,10 @@ const backEl = () => h('span', { class: 'card back' });
 // ---------- Verbindung ----------
 // Mit eigenem Server über WebSocket. Auf GitHub Pages läuft der Tisch im Browser des Gastgebers (net.js).
 const BROKERS = globalThis.SCALA40_BROKERS;
-const DIRECT = !!BROKERS || location.hostname.endsWith('.github.io');
+// In den Apps für Android und iPhone liegen die Dateien im Gerät, Einladungen zeigen dort auf die Website.
+const APP = location.hostname === 'appassets.androidplatform.net' || location.protocol === 'scala40:';
+const SITE = APP ? 'https://mozilla0.github.io/game-scala-40/docs/' : location.origin + location.pathname;
+const DIRECT = !!BROKERS || APP || location.hostname.endsWith('.github.io');
 const CODE_LEN = DIRECT ? 10 : 5;
 const cleanCode = c => String(c || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, CODE_LEN);
 const showCode = c => (c.length > 5 ? `${c.slice(0, 5)} ${c.slice(5)}` : c);
@@ -254,6 +257,7 @@ function homeView() {
       h('label', { class: 'field' }, 'Dein Name', h('input', { id: 'name', value: home.name, maxlength: 16, autocomplete: 'nickname', oninput: e => { home.name = e.target.value; } })),
       invited ? [joinRow, open] : [open, joinRow]),
     soundRow(),
+    installer && h('button', { class: 'btn', onclick: async () => { const i = installer; installer = null; await i.prompt(); render(); } }, 'Als App installieren'),
     h('button', { class: 'link', onclick: showRules }, 'Spielregeln lesen'));
 }
 
@@ -263,9 +267,10 @@ const OPTS = {
   timer: ['Zeit pro Zug', [[0, 'unbegrenzt'], [60, '60 Sekunden'], [120, '2 Minuten']]],
 };
 function lobbyView() {
-  const boss = st.players[st.you].pid === st.host, link = `${location.origin}${location.pathname}#t=${st.code}`;
+  const boss = st.players[st.you].pid === st.host, link = `${SITE}#t=${st.code}`;
   const share = async () => {
     const data = { title: 'Scala 40', text: `Spiel mit mir Scala 40. Tischcode: ${showCode(st.code)}`, url: link };
+    if (globalThis.ScalaApp) return globalThis.ScalaApp.teilen(`${data.text}\n${link}`);
     try { if (navigator.share) return await navigator.share(data); await navigator.clipboard.writeText(link); toast('Link kopiert.'); }
     catch (e) { if (e.name !== 'AbortError') toast(link); }
   };
@@ -545,4 +550,19 @@ async function freshen() {
   } catch { /* offline: mit der vorhandenen Fassung weiterspielen */ }
 }
 
-render(); connect(); freshen();
+let installer = null; // Chrome bietet die Installation über dieses Ereignis an
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; if (!st) render(); });
+addEventListener('appinstalled', () => { installer = null; if (!st) render(); });
+
+/** Zurück-Taste in der Android-App: Dialog schliessen oder Menü öffnen. false heisst: App verlassen. */
+globalThis.scalaBack = () => {
+  if (dlg.open) { if (dlg.dataset.kind !== 'result') dlg.close(); return true; }
+  if (!st?.game) return false;
+  showMenu(); return true;
+};
+
+render(); connect();
+if (!APP) {
+  freshen();
+  navigator.serviceWorker?.register('./sw.js').catch(() => { /* ohne Offline-Modus weiterspielen */ });
+}
